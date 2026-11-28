@@ -69,13 +69,15 @@ partial count cannot be published by mistake.
 
 ## 4. Update the texts, whatever the outcome
 
-Use the numbers from `REPORT-2026-12-08.md`: the "Filed after the freeze" row (numbers only, numbers + geographic
+Use the numbers from `REPORT-2026-12-08.md`: the "Filed after the training cutoff (Nov 18)" row (numbers only, numbers + geographic
 ranges, lift). Add this exact sentence to **README.md**, **docs/EVIDENCE.md** and **docs/devpost.md**, with the
 shares to one decimal and the lift as written in the JSON:
 
 > Pre-registered forward test (result): 5.0% → 21.0% (4.19×).
 
-(Example numbers; use yours.) After it, say in plain words which hypotheses passed and which failed, with a link to
+(Example numbers; use yours.) That row is the pre-registered set: complaints filed after Nov 18, some before the
+lists were frozen on Nov 23. Report the "Filed after the freeze (Nov 23), secondary" row next to it, by that name, and
+never call the first row "after the freeze". After it, say in plain words which hypotheses passed and which failed, with a link to
 `docs/prediction/REPORT-2026-12-08.md`. If a hypothesis failed, say so in the first sentence about the test, not
 lower down. Do not re-run with other files, other dates or other thresholds.
 

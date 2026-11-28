@@ -1,16 +1,14 @@
-# Dropnet — Devpost submission draft
+# Dropnet
 
 **Tagline:** Scam reports arrive one at a time; the scams don't. Dropnet connects 296,273 FTC complaints to the number ranges behind them and to the carriers that hold those ranges, in one Relate graph.
 
-**Demo:** https://ikooq.github.io/dropnet/
+**Video:** VIDEO_LINK_BEFORE_SUBMITTING
+
+**Demo:** https://ikooq.github.io/dropnet/ (try 771-999-0716)
 
 **Code:** https://github.com/ikooq/dropnet
 
-## Screenshots (upload to the Devpost gallery)
-
-In this order (the first is the cover): 1. `docs/img/demo.gif` (12-second walk-through: number check, range timeline, holders), 2. `docs/img/demo-check.png` (number check), 3. `docs/img/app-graph.png` (its range linked to other flagged ranges through the holder), 4. `docs/img/holders.png` (who holds flagged ranges), 5. `docs/img/demo-early.png` (the 365-826 timeline), 6. `docs/img/app-lookup.png` (a number's prefix holder and block assignee), 7. `docs/img/architecture.png` (data flow; Devpost does not take SVG).
-
-## In short (paste this first in "About the project")
+## In short
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 
@@ -45,7 +43,7 @@ Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Re
 | **Fresh data:** 29,549 complaints filed Nov 13–16, after our snapshot ended | 3.6% | **13.2%** |
 | **Fresh data, calls in the new period** (21,834) | 3.3% | **11.8%** |
 
-**What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; we keep the filter because it leaves out reports whose caller ID copies the consumer's own area code, which protects people whose numbers are faked. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](EVIDENCE.md#equal-budget-comparison)
+**What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; the filter leaves out reports whose caller ID copies the consumer's own area code, a common sign of a faked local number; its effect on the people whose numbers are faked was not measured. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](EVIDENCE.md#equal-budget-comparison)
 
 **Who holds the ranges.** One graph traversal per question: four of the 15 holders with the most flagged ranges hold 20 or more flagged ranges per 100 ranges they hold (21 to 74), the three largest wireless carriers about 1. Using only complaints before Nov 2, unflagged ranges held by the 10 leading holders became flagged later 7.5% of the time, against 2.1% for all others (3.7×; 3.2×–4.1× from four start days). A holder issued numbers; it is not the caller. [Method and limits](EVIDENCE.md#who-holds-flagged-ranges)
 
@@ -73,7 +71,7 @@ The price: the geographic rules cover about 28.7 million possible numbers. Dropn
 
 ## Limitations
 
-Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases.
+Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. Still open, and next: the 3.7× holder result is an unadjusted comparison, since leading holders' ranges may differ in earlier complaint volume and geography; and the benefit to analysts and the effect on legitimate callers were not measured.
 
 ## Built with
 
@@ -85,6 +83,6 @@ Built with substantial help from AI coding agents (Claude Code by Anthropic, and
 
 - **My own work:** the idea and the choice of data (FTC and FCC complaints, NANPA numbering records); the direction of every step: I set the tasks, read and accepted or rejected the agents' changes, and checked the results; part of the code, written by hand; and the blinded expert review of 30 ranges, which I organised with an outside reviewer.
 - **AI-assisted:** much of the code, the tests and the documentation, running the evaluations, and the demo page.
-- **Video:** [CHECK BEFORE SUBMITTING: keep this line only if it is true] I recorded the screen and the voice-over myself, following [docs/demo-script.md](demo-script.md). There is no AI-generated voice or footage in it.
+- **Video:** I recorded the screen and the voice-over myself, following [docs/demo-script.md](demo-script.md). There is no AI-generated voice or footage in it.
 
 I am responsible for the result, including its originality and license compliance.

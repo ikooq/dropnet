@@ -2,7 +2,7 @@
 
 freeze: learn the number list and the ranges from every FTC file published so far and write them, with hashes,
         to docs/prediction/. The git commit that adds them is the timestamp.
-check:  score those frozen lists, unchanged, on FTC files published after the freeze.
+check:  score those frozen lists, unchanged, on FTC files dated after the last training file.
 
     python scripts/preregister.py freeze --out docs/prediction data/ftc/raw data/ftc/fresh-2026-11-18 data/ftc/fresh-2026-11-23
     python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze --out-dir docs/prediction
@@ -24,7 +24,7 @@ from dropnet.ftc.robustness import _numbers, pools
 
 MIN_NUMBERS = 5   # a range needs at least 5 distinct reported numbers, the same rule as every earlier test
 MIN_REPORTS = 2   # the baseline blocks numbers reported at least twice
-AVAILABLE_ON = "2026-12-08"  # test set: files published after the freeze and available on this day (README)
+AVAILABLE_ON = "2026-12-08"  # test set: files dated after the last training file, available on this day
 # The hypotheses as written in docs/prediction/README.md before the data existed. The site (docs/app.js) applies the
 # same thresholds to the same published fields, so the two cannot disagree.
 HYPOTHESES = [
@@ -40,6 +40,11 @@ def _sha(path: Path) -> str:
 
 def _file_day(path: Path) -> str:
     return path.name.split("_")[-1][:10]
+
+
+def _short_day(day: str) -> str:
+    d = date.fromisoformat(day)
+    return f"{d:%b} {d.day}"
 
 
 def _reports(paths):
@@ -148,12 +153,23 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
         if called.isoformat() > last_day and called <= filed:
             calls.append(r)
     filed_score, called_score = score(later, numbers, geo, every, known), score(calls, numbers, geo, every, known)
-    return {"prediction_frozen_on": m["frozen_on"], "available_on": AVAILABLE_ON, "checked_on": today,
+    # Secondary, not pre-registered: only complaints filed after the day the lists were frozen and published.
+    strict = [r for r in later if r.created_day > m["frozen_on"]]
+    # The keys filed_after_freeze / called_after_freeze are read by the site and keep their names; despite them,
+    # they hold the pre-registered set: complaints filed (or called) after the training cutoff, last_filing_day.
+    return {"prediction_frozen_on": m["frozen_on"], "training_cutoff": last_day,
+            "available_on": AVAILABLE_ON, "checked_on": today,
             "complete": today >= AVAILABLE_ON,
             "test_files": [p.name for p in paths],
             "test_filing_days": dict(sorted(Counter(r.created_day for r in later).items())),
             "filed_after_freeze": filed_score,
             "called_after_freeze": called_score,
+            "filed_after_freeze_date": score(strict, numbers, geo, every, known),
+            "cohorts": {"filed_after_freeze": f"filed after the training cutoff ({last_day}); pre-registered",
+                        "called_after_freeze": f"called and filed after the training cutoff ({last_day}); "
+                                               "pre-registered",
+                        "filed_after_freeze_date": f"filed after the freeze ({m['frozen_on']}); secondary, "
+                                                   "not used for the hypotheses"},
             "hypotheses": hypotheses(filed_score, called_score),
             "test_files_sha256": {p.name: hashlib.sha256(gzip.decompress(p.read_bytes())).hexdigest() for p in paths}}
 
@@ -173,9 +189,17 @@ def report(result: dict) -> str:
     lines += [f"Lists frozen on {result['prediction_frozen_on']}, scored unchanged on {len(result['test_files'])} FTC "
               f"daily files ({first} to {last}).", "",
               "| Complaints | Count | Numbers only | Numbers + geographic ranges | Lift |", "|---|---:|---:|---:|---:|"]
-    for label, s in (("Filed after the freeze", f), ("Called after the freeze", c)):
+    cutoff, frozen = _short_day(result["training_cutoff"]), _short_day(result["prediction_frozen_on"])
+    rows = [(f"Filed after the training cutoff ({cutoff})", f), (f"Called after the training cutoff ({cutoff})", c),
+            (f"Filed after the freeze ({frozen}), secondary", result["filed_after_freeze_date"])]
+    for label, s in rows:
         lines.append(f"| {label} | {s['complaints']:,} | {pct(s['shares']['numbers_only'])} | "
-                     f"{pct(s['shares']['numbers_and_geographic_ranges'])} | {s['lift_geographic']}× |")
+                     f"{pct(s['shares']['numbers_and_geographic_ranges'])} | "
+                     f"{'n/a' if s['lift_geographic'] is None else str(s['lift_geographic']) + '×'} |")
+    lines += ["", f"The hypotheses are scored on the first two rows, the set fixed in advance: complaints filed after "
+              f"the last training day ({cutoff}), some of them before the lists were frozen on {frozen}. The third row "
+              f"keeps only complaints filed after the freeze; it is reported for transparency and does not change "
+              f"any verdict."]
     lines += ["", "| Hypothesis | Threshold | Value | Result |", "|---|---:|---:|---|"]
     for h in result["hypotheses"]:
         verdict = "pending" if h["passed"] is None else ("passed" if h["passed"] else "failed")

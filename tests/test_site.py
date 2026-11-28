@@ -98,6 +98,21 @@ def test_public_holder_template_keeps_assignments_and_caution_together():
     assert "The Cypher behind this" in panel
 
 
+def test_public_demo_keeps_lookup_accessible_and_loads_font_locally():
+    docs = site.SITE_DATA.parent.parent
+    html = (docs / "index.html").read_text(encoding="utf-8")
+    assert 'href="#num-in">Skip to number lookup</a>' in html
+    assert '<label class="sr" for="num-in">' in html
+    assert 'role="status" aria-live="polite" aria-atomic="true"' in html
+    assert 'id="return-range" hidden>Back to checked range' in html
+    assert 'id="return-lookup">Back to number result' in html
+    assert 'role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"' in html
+    assert 'href="data/archivo-latin.woff2" as="font"' in html
+    assert '<script defer src="https://cdn.jsdelivr.net/npm/cytoscape' in html
+    assert (docs / "data" / "archivo-latin.woff2").read_bytes().startswith(b"wOF2")
+    assert "SIL OPEN FONT LICENSE" in (docs / "data" / "archivo-LICENSE.txt").read_text(encoding="utf-8")
+
+
 def test_export_carrier_ranking_and_caution(tmp_path):
     snapshot = tmp_path / "ftc.rl"
     with store.open_store(snapshot) as conn:

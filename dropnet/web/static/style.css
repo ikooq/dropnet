@@ -1,6 +1,6 @@
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #18202b; --muted: #5d6877; --line: #e2e6eb;
-  --accent: #d9480f; --accent-ink: #ffffff; --soft: #fff1ea; --chip: #eef1f5;
+  --accent: #ae350b; --accent-ink: #ffffff; --focus: #2653b6; --soft: #fff1ea; --chip: #eef1f5;
   --c-complaint: #2f3a4a; --c-card: #e8590c; --c-mule: #f08c00; --c-cashout: #c92a2a; --c-phone: #1971c2;
   --c-account: #7048e8; --c-url: #2b8a3e; --c-domain: #2b8a3e; --c-persona: #c2255c;
   --ok: #2b8a3e; --warn-bg: #fff4d6; --warn-ink: #7a5300;
@@ -9,10 +9,16 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #11151b; --panel: #181e26; --ink: #e6e9ee; --muted: #98a2b1; --line: #2a323d;
+    --accent: #ff9361; --accent-ink: #161516; --focus: #a8c7ff;
     --soft: #2b1d16; --chip: #222a35; --c-complaint: #cfd6e0; --warn-bg: #3a2f12; --warn-ink: #ffd877;
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.skip-link { position: fixed; top: 12px; left: 12px; z-index: 10; padding: 8px 12px; background: var(--panel); transform: translateY(-160%); }
+.skip-link:focus { transform: none; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 code, .mono { font-family: var(--mono); font-size: 12.5px; }
@@ -22,7 +28,7 @@ a { color: var(--accent); }
 .top { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--panel);
   border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
-.brand .name { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.brand .name { margin: 0; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
 .brand .tag { color: var(--muted); font-size: 12.5px; }
 .g-a { fill: var(--c-complaint); } .g-b { fill: var(--accent); } .g-l { stroke: var(--muted); stroke-width: 1.6; }
 .stats { display: flex; gap: 18px; }

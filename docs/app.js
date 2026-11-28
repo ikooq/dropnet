@@ -1,5 +1,5 @@
 // Dropnet live demo: real FTC reports in an in-memory Relate database (WebAssembly), no server.
-import init, { RelateDb } from "https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.0.1/relate.js";
+const WASM_URL = "https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.0.1/relate.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -18,7 +18,27 @@ const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Me
   TECH: "Tech support", WORK: "Work from home" };
 const DATA_V = 18;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let db, data, cy, graphReady;
+let db, data, cy, graphReady, lookupTrip;
+const graphData = fetch("data/graph.json?v=" + DATA_V).then(async (response) => {
+  if (!response.ok) throw new Error(`Graph request failed: ${response.status}`);
+  data = await response.json();
+});
+
+function updateReturnControls(id) {
+  $(".graph-navigation").hidden = !lookupTrip;
+  $("#return-range").hidden = !lookupTrip || lookupTrip.range === id;
+}
+
+function openFromLookup(range, id, trigger) {
+  lookupTrip = { range, trigger };
+  openPool(id, true);
+}
+
+$("#return-range").addEventListener("click", () => openPool(lookupTrip.range, true));
+$("#return-lookup").addEventListener("click", () => {
+  const target = lookupTrip?.trigger.isConnected ? lookupTrip.trigger : $("#num-in");
+  target.focus();
+});
 
 function scrollToSection(id) {
   const section = document.getElementById(id);
@@ -196,7 +216,7 @@ function renderNumbering(target, block, matches, subblock = "") {
   if (subblock) {
     open.parentElement.hidden = false;
     open.textContent = `Open range ${prefixOf(block)} in graph`;
-    open.addEventListener("click", () => openPool(row.pool, true));
+    open.addEventListener("click", () => openFromLookup(row.pool, row.pool, open));
   }
   const peers = matches.filter((x) => x.related_pool);
   const related = panel.querySelector("[data-related-ranges]");
@@ -206,7 +226,10 @@ function renderNumbering(target, block, matches, subblock = "") {
       : `<p class="quiet">No other flagged ranges with this OCN are included in the demo slice.</p>`;
   }
   for (const button of related.querySelectorAll("button")) {
-    button.addEventListener("click", () => openPool(button.dataset.pool, true));
+    button.addEventListener("click", () => {
+      if (subblock) openFromLookup(row.pool, button.dataset.pool, button);
+      else openPool(button.dataset.pool, true);
+    });
   }
   panel.querySelector("code").textContent = NUMBERING_QUERY;
   target.append(panel);
@@ -280,6 +303,7 @@ function renderList() {
 }
 
 function openPool(id, focus = false) {
+  updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   const c = q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id })[0];
   const blk = id.replace("POOL-", "");
@@ -451,15 +475,28 @@ const sharedNumber = () => /^#n=([2-9]\d{9})$/.exec(location.hash)?.[1];
 async function check(raw, example = false) {
   const request = ++latestLookup;
   const n = String(raw).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-  if (!/^[2-9]\d{9}$/.test(n)) { $("#num-out").innerHTML = `<p>Enter a 10-digit US or Canadian number, like 866-771-6581.</p>`; return; }
+  if (!example) {
+    lookupTrip = null;
+    updateReturnControls();
+  }
+  const status = $("#num-status");
+  if (!/^[2-9]\d{9}$/.test(n)) {
+    status.textContent = "Enter a 10-digit US or Canadian number, like 866-771-6581.";
+    $("#num-out").textContent = status.textContent;
+    return;
+  }
   if (!example) {
     $("#num-in").value = dash(n);
     history.replaceState(null, "", resultFragment(n));
+    status.textContent = "Loading the complaint lookup…";
+    $("#num-out").innerHTML = `<p class="quiet">${status.textContent}</p>`;
   }
   let L;
-  if (!example) $("#num-out").innerHTML = `<p class="quiet">Loading the complaint lookup…</p>`;
-  try { L = await loadLookup(); } catch {
-    if (request === latestLookup && !example) $("#num-out").innerHTML = `<p>The list of reported numbers didn't load. Check your connection and try again.</p>`;
+  try { [L] = await Promise.all([loadLookup(), graphData]); } catch {
+    if (request === latestLookup && !example) {
+      status.textContent = "The list of reported numbers didn't load. Check your connection and try again.";
+      $("#num-out").textContent = status.textContent;
+    }
     return;
   }
   if (request !== latestLookup) return;
@@ -501,9 +538,12 @@ async function check(raw, example = false) {
     if (frozen.has(n.slice(0, 6))) html += `<p class="quiet">This range is on the list Dropnet froze on Nov 23 for its
       <a href="#prereg">pre-registered test</a>.</p>`;
   } catch { /* the frozen list is optional here */ }
+  if (request !== latestLookup) return;
   $("#num-out").innerHTML = html + `<p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
     <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`
     + `<div class="caution">${esc(data.caution)}</div>`;
+  const verdict = $("#num-out .verdict").textContent;
+  status.textContent = `${dash(n)}. ${verdict}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
   if (await graphReady && request === latestLookup) {
     renderNumbering($("#lookup-numbering"), range, numberingFor(range, n.slice(0, 7)), n.slice(0, 7));
   }
@@ -588,12 +628,8 @@ async function renderCarriers() {
     history.replaceState(null, "", url);
   }
   renderCarriers();
-  data = await (await fetch("data/graph.json?v=" + DATA_V)).json();
-  renderStatic();
-  renderEarly();
-  scrollToSection("early");
-  renderPrereg();
-  graphReady = init().then(() => {
+  graphReady = Promise.all([graphData, import(WASM_URL)]).then(async ([, { default: init, RelateDb }]) => {
+    await init();
     db = new RelateDb();
     loadGraph();
     renderList();
@@ -605,6 +641,11 @@ async function renderCarriers() {
     console.error(e);
     return false;
   });
+  await graphData;
+  renderStatic();
+  renderEarly();
+  scrollToSection("early");
+  renderPrereg();
   const shared = sharedNumber() || legacyNumber;
   if (shared) check(shared);
   else if (!["#early", "#prereg"].includes(location.hash)) check("8667716581", true);

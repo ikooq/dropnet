@@ -63,16 +63,29 @@ def test_initial_assets_load_before_graph_boot_script(client):
 
     assets = []
     InitialAssets().feed(client.get("/").text)
-    # app.js starts the first graph requests as soon as it runs. Its prerequisites
-    # must be parser-blocking and the CSS must have no late asset dependencies.
+    # Deferred scripts execute in document order, after the stylesheet is ready.
+    # app.js can start graph requests without leaving dependent assets unfetched.
     assert assets == [
         ("link", True, {"rel": "stylesheet", "href": "style.css"}),
-        ("script", True, {"src": "cytoscape-3.30.2.min.js"}),
-        ("script", False, {"src": "app.js"}),
+        ("script", True, {"defer": None, "src": "cytoscape-3.30.2.min.js"}),
+        ("script", False, {"defer": None, "src": "app.js"}),
     ]
     for asset in ("style.css", "cytoscape-3.30.2.min.js", "app.js"):
         assert client.get(f"/{asset}").status_code == 200
     assert not re.search(r"@import\b|url\s*\(", client.get("/style.css").text, re.I)
+
+
+def test_lookup_has_native_label_status_and_return_controls(client):
+    html = client.get("/").text
+    assert '<meta name="description"' in html
+    assert '<label class="sr" for="num-in">' in html
+    assert '<label class="sr" for="q-text">' in html
+    assert 'role="status" aria-live="polite" aria-atomic="true"' in html
+    assert 'href="#num-in">Skip to number lookup</a>' in html
+    assert 'id="return-range" hidden>Back to checked range' in html
+    assert 'id="return-lookup">Back to number result' in html
+    assert 'aria-controls="tab-real" aria-selected="true"' in html
+    assert 'role="tabpanel" aria-labelledby="view-query" hidden' in html
 
 
 @pytest.mark.parametrize("method, path", [

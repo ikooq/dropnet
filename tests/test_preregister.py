@@ -51,3 +51,68 @@ def test_check_refuses_changed_lists(tmp_path):
         f.write("415555\tgeographic\n")
     with pytest.raises(SystemExit, match="changed"):
         pre.check(pred, tmp_path / "train")
+
+
+def frozen_example(tmp_path):
+    train = tmp_path / "train"
+    write(train, "2026-11-10", [row(f"303555{k:04d}", "2026-11-09") for k in range(6)])
+    write(train, "2026-11-11", [row("7205550000", "2026-11-10")] * 2)
+    pred = tmp_path / "pred"
+    pre.freeze([train], pred)
+    test = tmp_path / "test"
+    write(test, "2026-11-13", [row("3035559998", "2026-11-12"), row("7205550000", "2026-11-12"),
+                               row("4155550000", "2026-11-12")])
+    return pred, test
+
+
+def test_check_computes_the_hypotheses_and_marks_a_dry_run(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    r = pre.check(pred, test, today="2026-11-28")
+    assert r["complete"] is False and r["available_on"] == "2026-12-08"
+    h = {x["id"]: x for x in r["hypotheses"]}
+    assert h["H1"]["value"] == 2.0 and h["H1"]["passed"] is True       # 2 of 3 vs 1 of 3: exactly 2x passes
+    assert h["H3"]["value"] == 0.5 and h["H3"]["passed"] is True       # 1 of 2 never-seen numbers in a frozen range
+    assert pre.check(pred, test, today="2026-12-08")["complete"] is True
+
+
+def test_check_ignores_files_after_the_fixed_date(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    write(test, "2026-12-09", [row("3035559997", "2026-12-08")])
+    r = pre.check(pred, test, today="2026-12-10")
+    assert r["test_files"] == ["DNC_Complaint_Numbers_2026-11-13.csv.gz"]
+
+
+def test_dry_run_cannot_write_into_the_prediction_folder(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    dry = pre.check(pred, test, today="2026-11-28")
+    with pytest.raises(SystemExit, match="refusing"):
+        pre.write_outputs(dry, pred, pred)
+    assert not list(pred.glob("result-*"))
+    files = pre.write_outputs(dry, tmp_path / "scratch", pred)
+    assert [f.name for f in files] == ["result-2026-12-08.json", "REPORT-2026-12-08.md"]
+    assert "Dry run, not the pre-registered result" in files[1].read_text(encoding="utf-8")
+
+
+def test_complete_run_writes_the_file_the_site_reads(tmp_path):
+    import json
+    pred, test = frozen_example(tmp_path)
+    final = pre.check(pred, test, today="2026-12-08")
+    result_file, report_file = pre.write_outputs(final, pred, pred)
+    data = json.loads(result_file.read_text(encoding="utf-8"))
+    # docs/app.js reads these fields from prediction/result-2026-12-08.json
+    for side in ("filed_after_freeze", "called_after_freeze"):
+        assert {"complaints", "shares", "lift_geographic", "never_seen_numbers"} <= set(data[side])
+    assert not any(k.endswith("sha256") for k in data)
+    assert "Dry run" not in report_file.read_text(encoding="utf-8") and "| H1:" in report_file.read_text(encoding="utf-8")
+
+
+def test_frozen_problems_reports_changed_and_missing_files(tmp_path):
+    pred, _ = frozen_example(tmp_path)
+    assert pre.frozen_problems(pred) == []
+    (pred / "numbers.txt").write_text("1\n", encoding="utf-8")
+    (pred / "seen_numbers.txt.gz").unlink()
+    assert pre.frozen_problems(pred) == ["numbers.txt changed since it was frozen", "seen_numbers.txt.gz is missing"]
+
+
+def test_the_published_prediction_folder_is_unchanged():
+    assert pre.frozen_problems(Path(__file__).parents[1] / "docs" / "prediction") == []

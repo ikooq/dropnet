@@ -5,7 +5,11 @@ freeze: learn the number list and the ranges from every FTC file published so fa
 check:  score those frozen lists, unchanged, on FTC files published after the freeze.
 
     python scripts/preregister.py freeze --out docs/prediction data/ftc/raw data/ftc/fresh-2026-11-18 data/ftc/fresh-2026-11-23
-    python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze
+    python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze --out-dir docs/prediction
+
+check scores only files dated after the last training file and up to AVAILABLE_ON, the date fixed in
+docs/prediction/README.md. Run before that date it is a dry run: the result says "complete": false, and it refuses to
+write into docs/prediction, so a partial count can never be published as the pre-registered result.
 """
 import argparse
 import gzip
@@ -20,6 +24,14 @@ from dropnet.ftc.robustness import _numbers, pools
 
 MIN_NUMBERS = 5   # a range needs at least 5 distinct reported numbers, the same rule as every earlier test
 MIN_REPORTS = 2   # the baseline blocks numbers reported at least twice
+AVAILABLE_ON = "2026-12-08"  # test set: files published after the freeze and available on this day (README)
+# The hypotheses as written in docs/prediction/README.md before the data existed. The site (docs/app.js) applies the
+# same thresholds to the same published fields, so the two cannot disagree.
+HYPOTHESES = [
+    ("H1", "Numbers + geographic ranges match at least 2x the complaints that numbers alone match", 2.0),
+    ("H2", "The same holds on the call-date subset", 2.0),
+    ("H3", "Of complaints about numbers never seen in training, at least 10% fall in a frozen geographic range", 0.10),
+]
 
 
 def _sha(path: Path) -> str:
@@ -71,11 +83,23 @@ def freeze(dirs: list[Path], out: Path) -> dict:
     return manifest
 
 
+def frozen_problems(pred: Path) -> list[str]:
+    """Files in the prediction folder whose SHA-256 no longer matches manifest.json."""
+    m = json.loads((pred / "manifest.json").read_text(encoding="utf-8"))
+    problems = []
+    for name, file in (("numbers", "numbers.txt"), ("ranges", "ranges.txt"), ("seen_numbers", "seen_numbers.txt.gz")):
+        path = pred / file
+        if not path.exists():
+            problems.append(f"{file} is missing")
+        elif _sha(path) != m["frozen"][f"{name}_sha256"]:
+            problems.append(f"{file} changed since it was frozen")
+    return problems
+
+
 def _load(pred: Path):
     m = json.loads((pred / "manifest.json").read_text(encoding="utf-8"))
-    for name, file in (("numbers", "numbers.txt"), ("ranges", "ranges.txt"), ("seen_numbers", "seen_numbers.txt.gz")):
-        if _sha(pred / file) != m["frozen"][f"{name}_sha256"]:
-            raise SystemExit(f"{file} changed since it was frozen")
+    if problems := frozen_problems(pred):
+        raise SystemExit("; ".join(problems))
     numbers = set((pred / "numbers.txt").read_text(encoding="utf-8").split())
     seen = set(gzip.decompress((pred / "seen_numbers.txt.gz").read_bytes()).decode().split())
     rows = [line.split("\t") for line in (pred / "ranges.txt").read_text(encoding="utf-8").splitlines()]
@@ -98,12 +122,22 @@ def score(records, numbers, geo, every, known_numbers=frozenset()):
                                    "in_a_frozen_geographic_range": sum(r.number[:6] in geo for r in unseen)}}
 
 
-def check(pred: Path, test_dir: Path) -> dict:
+def hypotheses(filed: dict, called: dict) -> list[dict]:
+    """Pass or fail, from the same published fields and thresholds the site uses (lifts rounded to 2 decimals)."""
+    unseen = filed["never_seen_numbers"]
+    values = [filed["lift_geographic"], called["lift_geographic"],
+              unseen["in_a_frozen_geographic_range"] / unseen["complaints"] if unseen["complaints"] else None]
+    return [{"id": h, "hypothesis": text, "threshold": t, "value": None if v is None else round(v, 4),
+             "passed": None if v is None else v >= t} for (h, text, t), v in zip(HYPOTHESES, values)]
+
+
+def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
     m, numbers, every, geo, known = _load(pred)
     last_file, last_day = m["training"]["last_file"], m["training"]["last_filing_day"]
-    paths = sorted((p for p in test_dir.glob("*.csv.gz") if _file_day(p) > last_file), key=_file_day)
+    today = today or date.today().isoformat()
+    paths = sorted((p for p in test_dir.glob("*.csv.gz") if last_file < _file_day(p) <= AVAILABLE_ON), key=_file_day)
     if not paths:
-        raise SystemExit(f"No FTC files published after {last_file} in {test_dir}")
+        raise SystemExit(f"No FTC files dated after {last_file} and up to {AVAILABLE_ON} in {test_dir}")
     later = [r for r in _reports(paths) if r.created_day > last_day]
     calls = []
     for r in later:
@@ -113,11 +147,55 @@ def check(pred: Path, test_dir: Path) -> dict:
             continue
         if called.isoformat() > last_day and called <= filed:
             calls.append(r)
-    return {"prediction_frozen_on": m["frozen_on"], "test_files": [p.name for p in paths],
+    filed_score, called_score = score(later, numbers, geo, every, known), score(calls, numbers, geo, every, known)
+    return {"prediction_frozen_on": m["frozen_on"], "available_on": AVAILABLE_ON, "checked_on": today,
+            "complete": today >= AVAILABLE_ON,
+            "test_files": [p.name for p in paths],
             "test_filing_days": dict(sorted(Counter(r.created_day for r in later).items())),
-            "filed_after_freeze": score(later, numbers, geo, every, known),
-            "called_after_freeze": score(calls, numbers, geo, every, known),
+            "filed_after_freeze": filed_score,
+            "called_after_freeze": called_score,
+            "hypotheses": hypotheses(filed_score, called_score),
             "test_files_sha256": {p.name: hashlib.sha256(gzip.decompress(p.read_bytes())).hexdigest() for p in paths}}
+
+
+def report(result: dict) -> str:
+    """A short Markdown report, written the same way whether the hypotheses pass or fail."""
+    f, c = result["filed_after_freeze"], result["called_after_freeze"]
+
+    def pct(x):
+        return "n/a" if x is None else f"{x * 100:.1f}%"
+
+    first, last = _file_day(Path(result["test_files"][0])), _file_day(Path(result["test_files"][-1]))
+    lines = ["# Pre-registered forward test: result", ""]
+    if not result["complete"]:
+        lines += [f"**Dry run, not the pre-registered result:** checked on {result['checked_on']}, before the test set "
+                  f"is complete on {result['available_on']}.", ""]
+    lines += [f"Lists frozen on {result['prediction_frozen_on']}, scored unchanged on {len(result['test_files'])} FTC "
+              f"daily files ({first} to {last}).", "",
+              "| Complaints | Count | Numbers only | Numbers + geographic ranges | Lift |", "|---|---:|---:|---:|---:|"]
+    for label, s in (("Filed after the freeze", f), ("Called after the freeze", c)):
+        lines.append(f"| {label} | {s['complaints']:,} | {pct(s['shares']['numbers_only'])} | "
+                     f"{pct(s['shares']['numbers_and_geographic_ranges'])} | {s['lift_geographic']}× |")
+    lines += ["", "| Hypothesis | Threshold | Value | Result |", "|---|---:|---:|---|"]
+    for h in result["hypotheses"]:
+        verdict = "pending" if h["passed"] is None else ("passed" if h["passed"] else "failed")
+        lines.append(f"| {h['id']}: {h['hypothesis']} | {h['threshold']} | {h['value']} | {verdict} |")
+    lines += ["", "Complaint matches, not calls blocked or fraud proven. The result is published whatever it is."]
+    return "\n".join(lines) + "\n"
+
+
+def write_outputs(result: dict, out_dir: Path, prediction_dir: Path) -> list[Path]:
+    """Write result-<day>.json (the file the site reads) and REPORT-<day>.md. A dry run may not write into the
+    prediction folder: only a complete run can become the published result."""
+    if not result["complete"] and out_dir.resolve() == prediction_dir.resolve():
+        raise SystemExit(f"Dry run before {result['available_on']}: refusing to write into {prediction_dir}. "
+                         "Use another --out-dir.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = {k: v for k, v in result.items() if not k.endswith("sha256")}
+    files = [out_dir / f"result-{result['available_on']}.json", out_dir / f"REPORT-{result['available_on']}.md"]
+    files[0].write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
+    files[1].write_bytes(report(result).encode("utf-8"))
+    return files
 
 
 if __name__ == "__main__":
@@ -125,10 +203,13 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("freeze"); f.add_argument("dirs", nargs="+", type=Path); f.add_argument("--out", type=Path, required=True)
     c = sub.add_parser("check"); c.add_argument("--prediction", type=Path, required=True); c.add_argument("--test-dir", type=Path, required=True)
-    c.add_argument("--out", type=Path, help="also write the result here (UTF-8, LF), the file the site reads")
+    c.add_argument("--out-dir", type=Path, help="write result-<day>.json (read by the site) and REPORT-<day>.md here")
     a = ap.parse_args()
-    result = freeze(a.dirs, a.out) if a.cmd == "freeze" else check(a.prediction, a.test_dir)
-    text = json.dumps({k: v for k, v in result.items() if not k.endswith("sha256")}, indent=2)
-    if a.cmd == "check" and a.out:
-        a.out.write_bytes((text + "\n").encode("utf-8"))
-    print(text)
+    if a.cmd == "freeze":
+        result = freeze(a.dirs, a.out)
+    else:
+        result = check(a.prediction, a.test_dir)
+        if a.out_dir:
+            for path in write_outputs(result, a.out_dir, a.prediction):
+                print(f"wrote {path}")
+    print(json.dumps({k: v for k, v in result.items() if not k.endswith("sha256")}, indent=2))

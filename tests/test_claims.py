@@ -12,7 +12,9 @@ def test_published_numbers_match_the_results():
 
 
 def copy_project(tmp_path):
-    for rel in [*claims.FILES.values(), "data/ftc/eval.json", "docs/data/graph.json", "docs/data/carriers.json"]:
+    prediction = [f"docs/prediction/{f}" for f in ("manifest.json", "numbers.txt", "ranges.txt", "seen_numbers.txt.gz")]
+    for rel in [*claims.FILES.values(), "data/ftc/eval.json", "docs/data/graph.json", "docs/data/carriers.json",
+                *prediction]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
     return tmp_path
@@ -59,3 +61,38 @@ def test_ftc_eval_prints_what_the_browser_shows():
     assert claims.cli_vs_browser(ev, demo) == []
     demo["eval"]["blocklist_all_seen"]["coverage"] = 0.0675
     assert claims.cli_vs_browser(ev, demo) == ["ftc-eval prints 6.3% for blocklist_all_seen; the browser shows 6.8%"]
+
+
+def test_a_changed_frozen_list_is_reported(tmp_path):
+    root = copy_project(tmp_path)
+    with (root / "docs/prediction/ranges.txt").open("a", encoding="utf-8", newline="\n") as f:
+        f.write("415555\tgeographic\n")
+    assert claims.check(root) == ["docs/prediction/ranges.txt: changed since it was frozen (manifest.json hash)"]
+
+
+def forward_result(root, complete):
+    result = {"complete": complete, "filed_after_freeze": {
+        "shares": {"numbers_only": 0.0502, "numbers_and_geographic_ranges": 0.2101}, "lift_geographic": 4.19}}
+    (root / "docs/prediction/result-2026-12-08.json").write_text(json.dumps(result), encoding="utf-8")
+
+
+def test_a_published_dry_run_is_reported(tmp_path):
+    root = copy_project(tmp_path)
+    forward_result(root, complete=False)
+    assert claims.check(root) == ["docs/prediction/result-2026-12-08.json: a dry run is published as the result"]
+
+
+def test_a_published_result_must_be_stated_in_the_texts(tmp_path):
+    root = copy_project(tmp_path)
+    forward_result(root, complete=True)
+    assert sorted(claims.check(root)) == [f"{f}: missing the forward-test result sentence"
+                                          for f in ("README.md", "docs/EVIDENCE.md", "docs/devpost.md")]
+    sentence = "Pre-registered forward test (result): 5.0% → 21.0% (4.19×)."
+    for f in ("README.md", "docs/EVIDENCE.md", "docs/devpost.md"):
+        (root / f).write_text((root / f).read_text(encoding="utf-8") + "\n" + sentence + "\n", encoding="utf-8")
+    assert claims.check(root) == []
+    readme = root / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("(4.19×)", "(4.2×)"), encoding="utf-8")
+    assert claims.check(root) == [
+        "README.md: forward test says ('5.0', '21.0', '4.2'), docs/prediction/result-2026-12-08.json says "
+        "('5.0', '21.0', '4.19')"]

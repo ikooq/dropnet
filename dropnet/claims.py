@@ -51,6 +51,10 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
      ("prior_leader", "prior_other"), ()),
     ("holder prior (README)", r"flagged later (\d+\.\d) times as often", ("prior_lift",), ("README",)),
     ("holder prior (diagram)", r"flagged later: (\d+\.\d)×", ("prior_lift",), ("diagram",)),
+    ("headline (README)", r"\*\*Result:\*\* (\d+\.\d)% → (\d+\.\d)% of later complaints.{0,80}?a simple range ranking: "
+     r"(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
+    ("headline (devpost)", r"matched (\d+\.\d)% with repeat numbers alone and (\d+\.\d)% with flagged ranges added\. "
+     r"A simple range ranking does as well \((\d+\.\d)%\)", ("base", "geo", "naive"), ("devpost",)),
     # FCC
     ("FCC", r"\b(\d+) of (?:the )?(\d+) (?:largest|top) ranges", ("fcc_confirmed", "fcc_checked"),
      ("EVIDENCE", "diagram")),
@@ -138,7 +142,16 @@ def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
     return problems
 
 
-def check(root: Path | str = config.ROOT, graph: bool = False) -> list[str]:
+# Must be replaced before the submission: `check-claims --submission` fails while any remains
+PLACEHOLDERS = ("VIDEO_LINK_BEFORE_SUBMITTING",)
+
+
+def placeholders(texts: dict[str, str]) -> list[str]:
+    return [f"{FILES[key]}:{text.count(chr(10), 0, text.index(ph)) + 1}: placeholder {ph} not replaced"
+            for key, text in texts.items() for ph in PLACEHOLDERS if ph in text]
+
+
+def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool = False) -> list[str]:
     """Return a list of problems; empty means every claim matches the data."""
     root = Path(root)
     ev = json.loads((root / "data" / "ftc" / "eval.json").read_text(encoding="utf-8"))
@@ -183,6 +196,8 @@ def check(root: Path | str = config.ROOT, graph: bool = False) -> list[str]:
     if demo_carriers[:15] != ev["carriers"][:15]:
         problems.append("docs/data/carriers.json: top 15 holders differ from data/ftc/eval.json")
     problems += prediction_problems(root, texts)
+    if submission:
+        problems += placeholders(texts)
     if graph:
         from . import store
         conn = store.open_store(root / "data" / "ftc.rl", read_only=True)
@@ -195,12 +210,16 @@ def check(root: Path | str = config.ROOT, graph: bool = False) -> list[str]:
     return problems
 
 
-def main(graph: bool = False) -> int:
+def main(graph: bool = False, submission: bool = False) -> int:
     import sys
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    problems = check(graph=graph)
+    problems = check(graph=graph, submission=submission)
     for p in problems:
         print(p)
     print("claims: OK" if not problems else f"claims: {len(problems)} problem(s)")
+    if not submission and (pending := placeholders(
+            {k: (config.ROOT / f).read_text(encoding="utf-8") for k, f in FILES.items()})):
+        print(f"note: {len(pending)} placeholder(s) to replace before submitting; "
+              "`check-claims --submission` fails until they are")
     return 1 if problems else 0

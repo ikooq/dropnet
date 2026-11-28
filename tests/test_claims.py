@@ -43,7 +43,7 @@ def test_a_missing_honest_comparison_is_reported(tmp_path):
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8")
     start = text.index("The gain comes from watching ranges")
-    readme.write_text(text[:start] + text[text.index("What Dropnet adds is the graph"):], encoding="utf-8")
+    readme.write_text(text[:start] + text[text.index("What Dropnet adds is the graph", start):], encoding="utf-8")
     assert "README.md: missing 'equal budget (README)'" in claims.check(root)
 
 
@@ -96,3 +96,25 @@ def test_a_published_result_must_be_stated_in_the_texts(tmp_path):
     assert claims.check(root) == [
         "README.md: forward test says ('5.0', '21.0', '4.2'), docs/prediction/result-2026-12-08.json says "
         "('5.0', '21.0', '4.19')"]
+
+
+def test_headlines_are_checked(tmp_path):
+    root = copy_project(tmp_path)
+    readme, devpost = root / "README.md", root / "docs/devpost.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("ranking:\n14.5%", "ranking:\n15.5%"), encoding="utf-8")
+    devpost.write_text(devpost.read_text(encoding="utf-8").replace("does as well (14.5%)", "does as well (16.5%)"),
+                       encoding="utf-8")
+    problems = claims.check(root)
+    assert any(p.startswith("README.md:") and "'headline (README)' says 15.5, data says 14.5" in p for p in problems)
+    assert any(p.startswith("docs/devpost.md:") and "says 16.5, data says 14.5" in p for p in problems)
+
+
+def test_submission_mode_fails_on_the_video_placeholder(tmp_path):
+    root = copy_project(tmp_path)
+    assert claims.check(root) == []
+    assert claims.check(root, submission=True) == [
+        "README.md:13: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
+    readme = root / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
+                                                                 "https://youtu.be/example"), encoding="utf-8")
+    assert claims.check(root, submission=True) == []

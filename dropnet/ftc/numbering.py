@@ -280,14 +280,10 @@ def number_holder(conn: relate.Connection, number: str) -> dict | None:
     return x
 
 
-def carrier_prior(conn: relate.Connection, split_day: str, top: int = 10, min_held: int = 100) -> dict:
-    """Does the range holder say anything about ranges that are not flagged yet?
-
-    Learn, from complaints before `split_day` only, each carrier group's flagged ranges per range it holds. Take the
-    `top` groups (holding >= `min_held` ranges). Among geographic ranges that had a report before the split but were
-    not flagged, compare how often those held by the top groups become flagged once later complaints are added.
-    The holders come from today's NANPA files; assignments do not depend on complaints, but a few may have changed.
-    """
+def _prior_setup(conn: relate.Connection, split_day: str, top: int, min_held: int) -> dict:
+    """What carrier_prior and carrier_prior_adjusted share, all from complaints before `split_day`: the flagged
+    geographic ranges before and after, each range's holder group, the `top` holder groups by flagged ranges per
+    range held, and the open ranges (reported before the split, not flagged, with a holder)."""
     from .campaigns import pool_campaigns
     from .parse import TOLL_FREE
 
@@ -306,7 +302,114 @@ def carrier_prior(conn: relate.Connection, split_day: str, top: int = 10, min_he
     seen = {r["b"] for r in rows(conn, """
         MATCH (r:Report)-[:FROM_NUMBER]->(:Number)-[:IN_BLOCK]->(b:Block) WHERE r.day < $s
         RETURN DISTINCT b.npa_nxx AS b""", {"s": split_day})}
-    open_ = [b for b in seen if b in holder and b not in before and b[:3] not in TOLL_FREE]
+    open_ = sorted(b for b in seen if b in holder and b not in before and b[:3] not in TOLL_FREE)
+    return {"before": before, "after": after, "holder": holder, "leaders": leaders, "rate": rate, "open": open_}
+
+
+def _bin(x: int, edges: tuple[int, ...]) -> str:
+    """0, 1, 2, '3-4', ... for edges (0, 1, 2, 3, 5): the label of the bin x falls in; the last bin is open."""
+    for lo, hi in zip(edges, edges[1:]):
+        if lo <= x < hi:
+            return str(lo) if hi - lo == 1 else f"{lo}-{hi - 1}"
+    return f"{edges[-1]}+"
+
+
+def carrier_prior_adjusted(conn: relate.Connection, split_day: str, top: int = 10, min_held: int = 100,
+                           reps: int = 200, seed: int = 0, budgets: tuple[int, ...] = (100, 500, 1000)) -> dict:
+    """carrier_prior, adjusted for what the complaints already showed before the split.
+
+    Open ranges of the leading holders are compared with other open ranges in the same stratum: the same bin of
+    distinct numbers counted for flagging (caller area code differs) before the split (0, 1, 2, 3-4; five would have
+    flagged it), the same bin of complaints before the split (1, 2, 3-5, 6+), and the same area code (NPA). Ranges
+    whose NPA stratum lacks one of the two groups are compared by state instead; strata still lacking a group are
+    left out and counted. The lift is the Mantel-Haenszel risk ratio across strata; its 95% interval comes from
+    resampling ranges with replacement within each stratum and group.
+
+    `budget` answers the analyst's question: with N open ranges to review, how many of the ranges flagged later are
+    in the queue when it is ranked by the complaint signal alone, and when the holder breaks ties inside it.
+    """
+    import random
+
+    s = _prior_setup(conn, split_day, top, min_held)
+    after, holder, leaders = s["after"], s["holder"], set(s["leaders"])
+    stats = {r["b"]: r for r in rows(conn, """
+        MATCH (r:Report)-[:FROM_NUMBER]->(n:Number)-[:IN_BLOCK]->(b:Block) WHERE r.day < $s
+        WITH b, r, n, CASE WHEN r.neighbor = false THEN n.number END AS eligible
+        RETURN b.npa_nxx AS b, count(r) AS reports, count(DISTINCT eligible) AS numbers""", {"s": split_day})}
+    state = {r["b"]: r["st"] for r in rows(conn, """
+        MATCH (b:Block)-[:IN_RATE_CENTER]->(rc:RateCenter) RETURN b.npa_nxx AS b, rc.state AS st""")}
+    units = [{"block": b, "leader": holder[b][0] in leaders, "later": b in after,
+              "numbers": stats[b]["numbers"], "reports": stats[b]["reports"],
+              "level": (_bin(stats[b]["numbers"], (0, 1, 2, 3, 5)), _bin(stats[b]["reports"], (1, 2, 3, 6)))}
+             for b in s["open"]]
+
+    def complete(groups):
+        return {k for k, (lead, other) in groups.items() if lead and other}
+
+    def group(keyed):
+        out: dict = {}
+        for key, u in keyed:
+            out.setdefault(key, ([], []))[0 if u["leader"] else 1].append(u)
+        return out
+
+    by_npa = group(((u["level"], "npa", u["block"][:3]), u) for u in units)
+    npa_ok = complete(by_npa)
+    rest = [u for k, g in by_npa.items() if k not in npa_ok for u in g[0] + g[1]]
+    by_state = group(((u["level"], "state", state[u["block"]]), u) for u in rest if state.get(u["block"]))
+    # sorted, so the bootstrap draws the same numbers in the same order in every process (set order is hash-seeded)
+    strata = {k: by_npa[k] for k in sorted(npa_ok)} | {k: by_state[k] for k in sorted(complete(by_state))}
+    compared = [u for lead, other in strata.values() for u in lead + other]
+
+    def mh(cells):  # cells: (a, n1, c, n0) per stratum
+        num = sum(a * n0 / (n1 + n0) for a, n1, c, n0 in cells)
+        den = sum(c * n1 / (n1 + n0) for a, n1, c, n0 in cells)
+        return num / den if den else None
+
+    cells = [(sum(u["later"] for u in lead), len(lead), sum(u["later"] for u in other), len(other))
+             for lead, other in strata.values()]
+    lift = mh(cells)
+    rng = random.Random(seed)
+    boot = []
+    for _ in range(reps):
+        resampled = []
+        for (a, n1, c, n0) in cells:
+            resampled.append((sum(rng.random() < a / n1 for _ in range(n1)), n1,
+                              sum(rng.random() < c / n0 for _ in range(n0)), n0))
+        if (value := mh(resampled)) is not None:
+            boot.append(value)
+    boot.sort()
+    ci = [round(boot[int(0.025 * len(boot))], 2), round(boot[int(0.975 * len(boot)) - 1], 2)] if boot else None
+
+    def rate_of(xs):
+        return round(sum(u["later"] for u in xs) / len(xs), 4) if xs else None
+
+    lead_c, other_c = [u for u in compared if u["leader"]], [u for u in compared if not u["leader"]]
+    by_signal = sorted(units, key=lambda u: (-u["numbers"], -u["reports"], u["block"]))
+    with_holder = sorted(units, key=lambda u: (-u["numbers"], -u["leader"], -u["reports"], u["block"]))
+    budget = [{"reviewed": n, "flagged_later_by_complaints_only": sum(u["later"] for u in by_signal[:n]),
+               "flagged_later_with_holder_tiebreak": sum(u["later"] for u in with_holder[:n])}
+              for n in budgets]
+    return {"split_day": split_day, "top": top, "open_ranges": len(units),
+            "compared_ranges": len(compared), "compared_leader_ranges": len(lead_c),
+            "compared_other_ranges": len(other_c), "left_out_ranges": len(units) - len(compared),
+            "strata": len(strata), "strata_by_npa": len(npa_ok), "strata_by_state": len(strata) - len(npa_ok),
+            "leader_flagged_later": rate_of(lead_c), "other_flagged_later": rate_of(other_c),
+            "crude_lift_in_compared": round(rate_of(lead_c) / rate_of(other_c), 2)
+            if rate_of(lead_c) and rate_of(other_c) else None,
+            "adjusted_lift": round(lift, 2) if lift else None, "adjusted_lift_ci95": ci, "bootstrap_reps": reps,
+            "budget": budget}
+
+
+def carrier_prior(conn: relate.Connection, split_day: str, top: int = 10, min_held: int = 100) -> dict:
+    """Does the range holder say anything about ranges that are not flagged yet?
+
+    Learn, from complaints before `split_day` only, each carrier group's flagged ranges per range it holds. Take the
+    `top` groups (holding >= `min_held` ranges). Among geographic ranges that had a report before the split but were
+    not flagged, compare how often those held by the top groups become flagged once later complaints are added.
+    The holders come from today's NANPA files; assignments do not depend on complaints, but a few may have changed.
+    """
+    s = _prior_setup(conn, split_day, top, min_held)
+    after, holder, leaders, rate, open_ = s["after"], s["holder"], s["leaders"], s["rate"], s["open"]
     lead = [b for b in open_ if holder[b][0] in leaders]
     rest = [b for b in open_ if holder[b][0] not in leaders]
 

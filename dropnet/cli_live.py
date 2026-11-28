@@ -146,6 +146,12 @@ def cmd_ftc_numbering(a: argparse.Namespace) -> int:
             {k: v for k, v in numbering.carrier_prior(conn, day, top=top).items() if k != "leaders"} | {"top": top}
             for day in ("2026-10-20", "2026-10-26", "2026-11-02", "2026-11-06") for top in (10, 25)]
         ev["carriers"] = numbering.carrier_ranking(conn, 25)
+        # The same leaders, compared only with ranges that had the same complaint counts before the split, in the
+        # same area code (or state): how much of carrier_prior's lift is the holder, not the earlier complaints.
+        adjusted = {day: numbering.carrier_prior_adjusted(conn, day)
+                    for day in ("2026-10-20", "2026-10-26", "2026-11-02", "2026-11-06")}
+        ev["carrier_prior_adjusted"] = adjusted[ev["split_day"]] | {
+            "splits": [{k: v for k, v in r.items() if k != "budget"} for r in adjusted.values()]}
     finally:
         conn.close()
     build.EVAL_JSON.write_text(json.dumps(ev, indent=2), encoding="utf-8")

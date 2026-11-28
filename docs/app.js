@@ -9,13 +9,16 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = (d, year = false) => (d ? `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}${year ? ", " + d.slice(0, 4) : ""}` : "");
 const dash = (n) => n.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3");
-const rangeOf = (b) => `${b.slice(0, 3)}-${b.slice(3, 6)}-xxxx`;
+const prefixOf = (b) => `${b.slice(0, 3)}-${b.slice(3, 6)}`;
+const rangeOf = (b) => `${prefixOf(b)}-xxxx`;
+const flagReports = (reports) => `${fmt(reports)} reports used for flagging (caller area code differs)`;
+const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == null ? "" : ` · ${flagReports(eligible)}`}`;
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 17;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 18;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let db, data, cy;
+let db, data, cy, graphReady;
 
 function scrollToSection(id) {
   const section = document.getElementById(id);
@@ -131,7 +134,7 @@ async function renderPrereg() {
   const tests = [
     ["Numbers + geographic ranges match at least 2× the complaints that numbers alone match", f && f.lift_geographic,
       f && `${pct(f.shares.numbers_only)} → ${pct(f.shares.numbers_and_geographic_ranges)}, ${f.lift_geographic}×`, (v) => v >= 2],
-    ["The same holds for calls made after the freeze", c && c.lift_geographic,
+    ["The same holds for calls made after the training cutoff (Nov 18)", c && c.lift_geographic,
       c && `${pct(c.shares.numbers_only)} → ${pct(c.shares.numbers_and_geographic_ranges)}, ${c.lift_geographic}×`, (v) => v >= 2],
     ["At least 10% of complaints about never-seen numbers fall in a frozen geographic range", seen,
       seen !== null && pct(seen), (v) => v >= 0.1],
@@ -145,6 +148,68 @@ async function renderPrereg() {
     The result is published whatever it is.`;
   $("#prereg").hidden = false;
   scrollToSection("prereg");
+}
+
+function loadNumbering() {
+  const { holders, subblocks } = data.numbering;
+  const carriers = [...new Map([...holders, ...subblocks].map((row) => [row.ocn, row])).values()];
+  const groups = [...new Set(carriers.map((row) => row.carrier))];
+  q("UNWIND $groups AS name CREATE (:CarrierGroup {name: name})", { groups });
+  q(`UNWIND $carriers AS c MATCH (g:CarrierGroup {name: c.carrier})
+     CREATE (:Carrier {ocn: c.ocn})-[:PART_OF]->(g)`, { carriers });
+  q(`UNWIND $holders AS h MATCH (b:Block {npa_nxx: h.block}), (c:Carrier {ocn: h.ocn})
+     CREATE (b)-[:HELD_BY]->(c)`, { holders });
+  q(`UNWIND $subblocks AS s MATCH (b:Block {npa_nxx: s.block}), (c:Carrier {ocn: s.ocn})
+     CREATE (sub:SubBlock {id: s.subblock})-[:PART_OF]->(b), (sub)-[:ASSIGNED_TO]->(c)
+     WITH sub, b MATCH (n:Number)-[:IN_BLOCK]->(b) WHERE n.number STARTS WITH sub.id
+     CREATE (n)-[:IN_SUBBLOCK]->(sub)`, { subblocks });
+}
+
+const NUMBERING_QUERY = `MATCH (b:Block {npa_nxx: $block})<-[:USES_BLOCK]-(pool:Pool)
+OPTIONAL MATCH (b)-[:HELD_BY]->(c:Carrier)-[:PART_OF]->(g:CarrierGroup)
+OPTIONAL MATCH (b)<-[:PART_OF]-(s:SubBlock {id: $subblock})
+  -[:ASSIGNED_TO]->(a:Carrier)-[:PART_OF]->(ag:CarrierGroup)
+OPTIONAL MATCH (c)<-[:HELD_BY]-(other:Block)<-[:USES_BLOCK]-(p:Pool)
+WHERE other.npa_nxx <> $block
+RETURN pool.id AS pool, g.name AS holder, c.ocn AS ocn,
+       ag.name AS assignee, a.ocn AS assignee_ocn,
+       other.npa_nxx AS related_block, p.id AS related_pool
+ORDER BY p.reports DESC, related_block`;
+
+function numberingFor(block, subblock = "") {
+  return q(NUMBERING_QUERY, { block, subblock });
+}
+
+function renderNumbering(target, block, matches, subblock = "") {
+  target.replaceChildren();
+  if (!matches.length) return;
+  const [row] = matches;
+  if (!row.holder && !subblock) return;
+  const panel = $("#numbering-template").content.cloneNode(true);
+  panel.querySelector("[data-prefix-holder]").innerHTML = `<b>Prefix holder · ${prefixOf(block)}</b><br>
+    ${row.holder ? `${esc(row.holder)} (OCN ${esc(row.ocn)})` : "Assignment unavailable in this demo slice."}`;
+  const assignee = panel.querySelector("[data-block-assignee]");
+  assignee.hidden = !subblock;
+  if (subblock) assignee.innerHTML = `<b>1,000-number block assignee · ${prefixOf(block)}-${subblock.slice(-1)}xxx</b><br>
+    ${row.assignee ? `${esc(row.assignee)} (OCN ${esc(row.assignee_ocn)})` : "Assignment unavailable in this demo slice."}`;
+  const open = panel.querySelector("[data-open-range]");
+  if (subblock) {
+    open.parentElement.hidden = false;
+    open.textContent = `Open range ${prefixOf(block)} in graph`;
+    open.addEventListener("click", () => openPool(row.pool, true));
+  }
+  const peers = matches.filter((x) => x.related_pool);
+  const related = panel.querySelector("[data-related-ranges]");
+  if (row.ocn) {
+    related.innerHTML = peers.length ? `<p><b>Flagged ranges sharing OCN ${esc(row.ocn)}</b></p>
+      <ul class="chips">${peers.map((p) => `<li><button type="button" data-pool="${esc(p.related_pool)}">${prefixOf(p.related_block)}</button></li>`).join("")}</ul>`
+      : `<p class="quiet">No other flagged ranges with this OCN are included in the demo slice.</p>`;
+  }
+  for (const button of related.querySelectorAll("button")) {
+    button.addEventListener("click", () => openPool(button.dataset.pool, true));
+  }
+  panel.querySelector("code").textContent = NUMBERING_QUERY;
+  target.append(panel);
 }
 
 function loadGraph() {
@@ -163,7 +228,7 @@ function loadGraph() {
   q(`UNWIND range(0, size($s) - 1) AS i CREATE (:Subject {code: $s[i], idx: i})`, { s: subjects });
   q(`UNWIND $pools AS p
      CREATE (b:Block {npa_nxx: p.block})
-     CREATE (c:Pool {id: p.id, numbers: p.numbers, reports: p.reports, states: p.states, toll_free: p.toll_free,
+     CREATE (c:Pool {id: p.id, numbers: p.numbers, reports: p.reports, all_reports: p.all_reports, states: p.states, toll_free: p.toll_free,
                      first_day: p.first_day, last_day: p.last_day})-[:USES_BLOCK]->(b)
      WITH b, p UNWIND p.nums AS n
      CREATE (:Number {number: n.number, reports: n.reports, verdict: n.verdict, idx: n.i})-[:IN_BLOCK]->(b)`, { pools });
@@ -172,6 +237,7 @@ function loadGraph() {
        MATCH (s:${label}) WITH xs, s ORDER BY s.idx WITH xs, collect(s) AS ss
        UNWIND $e AS e WITH xs[e[0]] AS x, ss[e[1]] AS s, e[2] AS c CREATE (x)-[:${rel} {reports: c}]->(s)`, { e: edges });
   }
+  loadNumbering();
   const nodes = q("MATCH (n) RETURN count(n) AS nodes")[0].nodes;
   const rels = q("MATCH ()-[r]->() RETURN count(r) AS rels")[0].rels;
   const ms = Math.round(performance.now() - t0);
@@ -186,7 +252,7 @@ function renderNetworkAndWhatIf() {
     el.innerHTML = `<h2>${n.pools} ranges with related complaint patterns</h2>
       <p class="quiet">Reports for these ranges share consumer area codes, filing days and complaint categories: ${fmt(n.reports)} reports
       in all. The links do not prove a common operator. Open one to see its numbers.</p>
-      <ul class="chips">${n.members.map((m) => `<li><button data-id="${esc(m.id)}"><b>${esc(rangeOf(m.id.replace("POOL-", "")))}</b> ${fmt(m.reports)} reports</button></li>`).join("")}</ul>`;
+      <ul class="chips">${n.members.map((m) => `<li><button data-id="${esc(m.id)}"><b>${esc(rangeOf(m.id.replace("POOL-", "")))}</b> ${flagReports(m.reports)}</button></li>`).join("")}</ul>`;
     el.querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => { openPool(b.dataset.id); $(".pools").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); }));
   }
   const top = q("MATCH (c:Pool) RETURN c.id AS id, c.reports AS r ORDER BY r DESC LIMIT 12");
@@ -206,19 +272,22 @@ function renderNetworkAndWhatIf() {
 }
 
 function renderList() {
-  const pools = q("MATCH (c:Pool) RETURN c.id AS id, c.numbers AS numbers, c.reports AS reports, c.states AS states, c.toll_free AS tf ORDER BY reports DESC LIMIT 40");
+  const pools = q("MATCH (c:Pool) RETURN c.id AS id, c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.toll_free AS tf ORDER BY reports DESC LIMIT 40");
   $("#list").innerHTML = pools.map((c) => `<li><button class="camp-card" data-id="${esc(c.id)}"><div class="id">${esc(rangeOf(c.id.replace("POOL-", "")))}</div>
-    <div class="meta">${fmt(c.reports)} reports from ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
+    <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
   $("#list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openPool(b.dataset.id)));
   if (pools.length) openPool(pools[0].id);
 }
 
-function openPool(id) {
+function openPool(id, focus = false) {
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
-  const c = q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id })[0];
+  const c = q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id })[0];
   const blk = id.replace("POOL-", "");
-  $("#head").innerHTML = `<h3>${esc(rangeOf(blk))}</h3><span>${fmt(c.reports)} reports</span><span>${c.numbers} numbers</span>
+  $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
     <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>`;
+  const matches = numberingFor(blk);
+  const assignment = matches[0]?.ocn ? matches[0] : null;
+  renderNumbering($("#graph-numbering"), blk, matches);
   const nums = q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number) RETURN b.npa_nxx AS b, n.number AS n, n.reports AS r`, { id });
   nums.sort((a, b) => b.r - a.r || a.n.localeCompare(b.n));
   const displayedNums = nums.slice(0, 20);
@@ -231,9 +300,11 @@ function openPool(id) {
      .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s]) => s));
   const topSubjects = new Set(Object.entries(subj.reduce((m, x) => ((m[x.s] = (m[x.s] || 0) + x.c), m), {}))
     .sort((a, b) => b[1] - a[1]).slice(0, 4).map(([s]) => s));
-  const C = { Block: css("--c-block"), Number: css("--c-number"), State: css("--c-state"), Subject: css("--c-subject") };
+  const C = { Block: css("--c-block"), Number: css("--c-number"), State: css("--c-state"), Subject: css("--c-subject"),
+    Carrier: css("--clear"), RelatedRange: css("--focus") };
   const nodes = new Map(), edges = [];
   const add = (i, kind, label, w) => nodes.has(i) || nodes.set(i, { data: { id: i, kind, label, color: C[kind], w } });
+  add("B" + blk, "Block", rangeOf(blk), 40);
   for (const x of displayedNums) {
     add("B" + x.b, "Block", rangeOf(x.b), 40);
     add("N" + x.n, "Number", x.n.slice(-4), 8 + Math.min(26, Math.sqrt(x.r) * 2));
@@ -241,6 +312,15 @@ function openPool(id) {
   }
   for (const x of states) if (topStates.has(x.s)) { add("S" + x.s, "State", x.s, 18); edges.push({ data: { id: `e${edges.length}`, source: "N" + x.n, target: "S" + x.s, type: "CALLED_INTO" } }); }
   for (const x of subj) if (topSubjects.has(x.s)) { add("T" + x.s, "Subject", LABEL[x.s] || x.s, 18); edges.push({ data: { id: `e${edges.length}`, source: "N" + x.n, target: "T" + x.s, type: "ABOUT" } }); }
+  if (assignment) {
+    const holder = "C" + assignment.ocn;
+    add(holder, "Carrier", assignment.holder, 32);
+    edges.push({ data: { id: `e${edges.length}`, source: "B" + blk, target: holder, type: "HELD_BY" } });
+    for (const x of matches.filter((p) => p.related_pool).slice(0, 6)) {
+      add(x.related_pool, "RelatedRange", prefixOf(x.related_block), 24);
+      edges.push({ data: { id: `e${edges.length}`, source: x.related_pool, target: holder, type: "HELD_BY" } });
+    }
+  }
   if (cy) cy.destroy();
   cy = cytoscape({ container: $("#ftc-graph"), elements: [...nodes.values(), ...edges],
     style: [{ selector: "node", style: { "background-color": "data(color)", label: "data(label)", width: "data(w)", height: "data(w)",
@@ -248,6 +328,7 @@ function openPool(id) {
       { selector: "node[kind = 'Block'], node[kind = 'State'], node[kind = 'Subject']", style: { shape: "round-rectangle", "font-size": 11, "font-weight": 700 } },
       { selector: "node[kind = 'Number'], node[kind = 'State'], node[kind = 'Subject']", style: { label: "" } },
       { selector: "edge", style: { width: 1, "line-color": css("--rule"), "curve-style": "haystack" } },
+      { selector: "edge[type = 'HELD_BY']", style: { width: 2, "line-color": C.Carrier } },
       { selector: "edge[type = 'IN_BLOCK']", style: { width: 1.5, "line-color": css("--muted") } }],
     layout: { name: "cose", animate: false, nodeRepulsion: 14000, idealEdgeLength: 70, padding: 24 } });
   $("#graph-detail").textContent = "Select a state or category to see its name; select a number to check it.";
@@ -256,13 +337,22 @@ function openPool(id) {
     $("#graph-detail").textContent = `${item.kind === "State" ? "Consumer state" : "Complaint category"}: ${item.label}`;
   });
   cy.on("tap", "node[kind = 'Number']", (e) => { check(e.target.id().slice(1)); $(".hero").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); });
-  $("#legend").innerHTML = [["Range", C.Block], ["Reported number (tap to check)", C.Number], ["Consumer state", C.State], ["Complaint category", C.Subject]]
+  cy.on("tap", "node[kind = 'RelatedRange']", (e) => openPool(e.target.id(), true));
+  const legend = [["Range", C.Block], ["Reported number (tap to check)", C.Number], ["Consumer state", C.State], ["Complaint category", C.Subject]];
+  if (assignment) legend.push(["Prefix holder (OCN)", C.Carrier], ["Shared OCN (tap to open)", C.RelatedRange]);
+  $("#legend").innerHTML = legend
     .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join("");
+  if (focus) {
+    const heading = $("#head h3");
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start" });
+  }
 }
 
 // ---- the hero: one number, and the 10,000-number range it belongs to ----
 // docs/data/lookup.txt: every reported number + every pool block (~1 MB gzipped), fetched once.
 let lookupPromise = null;
+const totalReports = (rows) => rows.reduce((sum, [, r]) => sum + r.reports, 0);
 function loadLookup() {
   return lookupPromise ??= fetch("data/lookup.txt?v=" + DATA_V).then((r) => {
     if (!r.ok) throw new Error(`Lookup request failed: ${r.status}`);
@@ -342,10 +432,9 @@ function drawGrid(L, block, focus, animate) {
 function caption(L, block) {
   const rows = L.byBlock.get(block) || [], b = L.blocks.get(block);
   const reported = rows.length, spoof = rows.filter(([, r]) => r.code === "s").length;
-  const reports = rows.reduce((a, [, r]) => a + r.reports, 0);
   $("#grid-cap").innerHTML = reported
     ? `<b>${esc(rangeOf(block))}</b>: ${reported === 1 ? "1 of its 10,000 numbers was" : `${fmt(reported)} of its 10,000 numbers were`}
-       reported, ${reports === 1 ? "once" : `${fmt(reports)} times in all`}.
+       reported. ${rangeReports(totalReports(rows), b?.reports)}.
        ${b ? "This range meets the complaint concentration threshold." : spoof === reported ? "Each reported number has an area-code match; this is not proof of spoofing." : "Too few numbers meet the threshold for a concentration."}`
     : `<b>${esc(rangeOf(block))}</b>: none of its 10,000 numbers were reported.`;
 }
@@ -389,11 +478,14 @@ async function check(raw, example = false) {
     html = `<p class="verdict ${cls}">${title}</p><p>Reported ${fmt(hit.reports)} time${hit.reports > 1 ? "s" : ""} to the FTC between ${esc(L.span)}. ${why}</p>`;
   } else if (block) {
     html = `<p class="verdict pool">Not reported in this window, but its range has concentrated complaints</p><p>${fmt(block.numbers)} numbers from
-      ${esc(rangeOf(n.slice(0, 6)))} were reported ${fmt(block.reports)} times.${data.eval ? ` In our test, ${fmt(data.eval.dropnet.new_numbers_caught)} later complaints involved numbers absent from the training reports.` : ""}</p>`;
+      ${esc(rangeOf(n.slice(0, 6)))} met the flagging criteria.${data.eval ? ` In our test, ${fmt(data.eval.dropnet.new_numbers_caught)} later complaints involved numbers absent from the training reports.` : ""}</p>`;
   } else {
     const otherReported = (L.byBlock.get(n.slice(0, 6)) || []).length;
     html = `<p class="verdict">No reports for this number in the loaded window</p><p class="quiet">Between ${esc(L.span)}. ${otherReported ? `${fmt(otherReported)} other number${otherReported === 1 ? "" : "s"} in this range ${otherReported === 1 ? "was" : "were"} reported, but the range does not meet the pool threshold. ` : "No numbers in this range were reported in the loaded window. "}That doesn't prove the call was safe.</p>`;
   }
+  const range = n.slice(0, 6), rangeRows = L.byBlock.get(range) || [];
+  if (rangeRows.length) html += `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rangeRows), block?.reports)}.</p>`;
+  html += `<div id="lookup-numbering"></div>`;
   if (hit) {
     if (!dateIssues) html += `<div class="caution">Date-quality check is unavailable. Do not assume the reported dates are consistent.</div>`;
     else {
@@ -412,6 +504,9 @@ async function check(raw, example = false) {
   $("#num-out").innerHTML = html + `<p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
     <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`
     + `<div class="caution">${esc(data.caution)}</div>`;
+  if (await graphReady && request === latestLookup) {
+    renderNumbering($("#lookup-numbering"), range, numberingFor(range, n.slice(0, 7)), n.slice(0, 7));
+  }
 }
 $("#num-form").addEventListener("submit", (e) => { e.preventDefault(); check($("#num-in").value); });
 addEventListener("hashchange", () => {
@@ -498,13 +593,19 @@ async function renderCarriers() {
   renderEarly();
   scrollToSection("early");
   renderPrereg();
+  graphReady = init().then(() => {
+    db = new RelateDb();
+    loadGraph();
+    renderList();
+    renderNetworkAndWhatIf();
+    run();
+    return true;
+  }).catch((e) => {
+    $("#engine").textContent = "Relate didn't start: " + e.message;
+    console.error(e);
+    return false;
+  });
   const shared = sharedNumber() || legacyNumber;
   if (shared) check(shared);
   else if (!["#early", "#prereg"].includes(location.hash)) check("8667716581", true);
-  await init();
-  db = new RelateDb();
-  loadGraph();
-  renderList();
-  renderNetworkAndWhatIf();
-  run();
 })().catch((e) => { $("#engine").textContent = "Relate didn't start: " + e.message; console.error(e); });

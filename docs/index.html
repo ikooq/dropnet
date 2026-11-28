@@ -29,7 +29,9 @@
         <input id="num-in" placeholder="866-771-6581" inputmode="tel" maxlength="16">
         <button class="go" id="num-go" type="submit">Check</button>
       </form>
-      <div id="num-out" aria-live="polite"><p class="quiet" id="num-hint">Checks the loaded FTC data in your browser. Result links keep the number after #, outside the HTTP request.</p></div>
+      <p>Dropnet uses unverified FTC complaints to show patterns across number ranges, not proof about a caller.</p>
+      <p class="quiet" id="num-hint">The number stays in your browser. Result links keep it after #, outside the HTTP request.</p>
+      <div id="num-out" aria-live="polite"></div>
     </div>
     <figure class="range">
       <canvas id="grid" width="500" height="500" aria-label="The 10,000 numbers of this range"></canvas>
@@ -102,12 +104,13 @@
   <section id="whatif"></section>
 
   <section class="pools">
-    <h2>The 200 biggest ranges, as a graph</h2>
-    <p class="quiet">Pool totals exclude area-code matches for the threshold; the graph can include all reports. To keep the graph readable, it shows up to 20 sample numbers and their six most-reported consumer states and four most-reported categories. The full dataset has more records. Consumer states do not establish where a caller was located.</p>
+    <h2>Largest flagged ranges and the carrier walkthrough</h2>
+    <p class="quiet">Flagging excludes area-code matches; missing consumer area codes count as non-matches. The graph shows up to 20 sample numbers and their six most-reported consumer states and four most-reported categories. Consumer states do not establish where a caller was located.</p>
     <div class="camp-layout">
       <ol class="camp-list" id="list"></ol>
       <div class="camp-main">
         <div class="camp-head" id="head"></div>
+        <div id="graph-numbering"></div>
         <div class="graph-wrap"><div id="ftc-graph"></div><div class="legend" id="legend"></div></div>
         <p class="quiet" id="graph-detail" aria-live="polite"></p>
       </div>
@@ -124,6 +127,19 @@
   </section>
 </main>
 <footer><p id="source"></p><p>Built on Relate by Neo4j, WebAssembly build. Data: FTC Do Not Call complaints, US public data.</p></footer>
-<script type="module" src="app.js?v=21"></script>
+<template id="numbering-template">
+  <section class="numbering" aria-label="Numbering assignments">
+    <p data-prefix-holder></p>
+    <p data-block-assignee></p>
+    <p class="caution">A holder issued numbers; it is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
+    <p hidden><button class="go small" type="button" data-open-range></button></p>
+    <div data-related-ranges></div>
+    <details>
+      <summary>The Cypher behind this</summary>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code></code></pre>
+    </details>
+  </section>
+</template>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>

@@ -8,12 +8,14 @@ from . import config, store
 from .ftc import api, campaigns, numbering
 from .ftc.date_quality import chronology
 from .store import rows
+from .tools import jsonable
 
 SITE_DATA = config.ROOT / "docs" / "data" / "graph.json"
 
 
 LOOKUP = config.ROOT / "docs" / "data" / "lookup.txt"
 CODES = {"likely_spoofed": "s", "pool": "p", "repeat": "r", "single": "1"}
+DEMO_NUMBER = "7719990716"
 
 
 def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str = LOOKUP) -> dict:
@@ -86,6 +88,16 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
     conn = store.open_store(ftc_store, read_only=True)
     try:
         pools = api.campaign_list(conn, top, "pool")
+        sample = DEMO_NUMBER[:6]
+        network = numbering.range_network(conn, sample)
+        # Keep the headline pools and include the small public walkthrough even below the top cutoff.
+        extra = [f"POOL-{sample}", *(r["campaign"] for r in network["related"])] if network else []
+        exported = {p["id"] for p in pools}
+        if extra:
+            pools.extend(jsonable(dict(r["c"].items())) for r in rows(conn, """
+                MATCH (c:FtcCampaign) WHERE c.id IN $extra
+                RETURN c ORDER BY c.reports DESC, c.id
+            """, {"extra": [i for i in extra if i not in exported]}))
         for p in pools:
             p["block"] = p["id"].replace("POOL-", "")
             nums = rows(conn, """
@@ -99,6 +111,7 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
                 MATCH (:FtcCampaign {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
                 OPTIONAL MATCH (r)-[:VICTIM_IN]->(s:State)
                 RETURN n.number AS number, s.name AS state, count(r) AS c""", {"id": p["id"]})
+            p["all_reports"] = sum(x["c"] for x in st)
             sb = rows(conn, """
                 MATCH (:FtcCampaign {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
                 MATCH (r)-[:ABOUT]->(s:Subject)
@@ -107,8 +120,19 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
                 n["states"] = {x["state"]: x["c"] for x in st if x["number"] == n["number"] and x["state"]}
                 n["subjects"] = {x["subject"]: x["c"] for x in sb if x["number"] == n["number"]}
             p["nums"] = [n for n in nums if n["number"] in keep]  # p["numbers"] stays the pool's total count
+        holders = rows(conn, """
+            MATCH (b:Block)-[:HELD_BY]->(c:Carrier)-[:PART_OF]->(g:CarrierGroup)
+            WHERE b.npa_nxx IN $blocks
+            RETURN b.npa_nxx AS block, c.ocn AS ocn, g.name AS carrier ORDER BY block, ocn
+        """, {"blocks": [p["block"] for p in pools]})
+        subblocks = rows(conn, """
+            MATCH (s:SubBlock {id: $sub})-[:PART_OF]->(b:Block)
+            MATCH (s)-[:ASSIGNED_TO]->(c:Carrier)-[:PART_OF]->(g:CarrierGroup)
+            RETURN s.id AS subblock, b.npa_nxx AS block, c.ocn AS ocn, g.name AS carrier ORDER BY subblock, ocn
+        """, {"sub": DEMO_NUMBER[:7]}) if any(p["block"] == sample for p in pools) else []
         data = {"summary": api.summary(conn), "profile": campaigns.spoofing_profile(conn), "states": api.states(conn),
                 "pools": pools, "networks": api.networks(conn),
+                "numbering": {"holders": holders, "subblocks": subblocks},
                 "eval": json.loads(Path(eval_path).read_text(encoding="utf-8")) if Path(eval_path).exists() else None,
                 "source": "FTC Do Not Call complaint data (US public data)", "caution": campaigns.CAUTION}
         carriers = {"carriers": numbering.carrier_ranking(conn, 15), "caution": numbering.CAUTION}

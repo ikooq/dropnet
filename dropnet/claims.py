@@ -50,7 +50,13 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     ("holder prior (prose)", r"(\d+\.\d)% of those become flagged again[^.]*?(\d+\.\d)% of the other",
      ("prior_leader", "prior_other"), ()),
     ("holder prior (README)", r"flagged later (\d+\.\d) times as often", ("prior_lift",), ("README",)),
-    ("holder prior (diagram)", r"flagged later: (\d+\.\d)×", ("prior_lift",), ("diagram",)),
+    ("holder prior (diagram)", r"holder signal: (\d+\.\d)× crude", ("prior_lift",), ("diagram",)),
+    # the same holder signal matched on earlier complaints and area code (carrier_prior_adjusted)
+    ("holder matched", r"(\d+\.\d\d)× \((\d+\.\d\d)–(\d+\.\d\d)\) after matching", ("adj", "adj_lo", "adj_hi"),
+     ("README", "EVIDENCE", "devpost")),
+    ("holder matched (diagram)", r"→ (\d+\.\d\d)× matched", ("adj",), ("diagram",)),
+    ("holder review queue", r"first 500 ranges, (\d+) were flagged later when the holder broke ties, against (\d+) by "
+     r"complaints alone", ("q500_with", "q500_without"), ("README", "devpost")),
     ("headline (README)", r"\*\*Result:\*\* (\d+\.\d)% → (\d+\.\d)% of later complaints.{0,80}?a simple range ranking: "
      r"(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
     ("headline (devpost)", r"matched (\d+\.\d)% with repeat numbers alone and (\d+\.\d)% with flagged ranges added\. "
@@ -80,7 +86,19 @@ def expected(ev: dict) -> dict[str, str]:
         "prior_lift": f"{cp['lift']:.1f}",
         "fcc_confirmed": str(ev["fcc_crosscheck"]["pools_confirmed"]),
         "fcc_checked": str(ev["fcc_crosscheck"]["pools_checked"]),
+        **adjusted_values(ev),
     }
+
+
+def adjusted_values(ev: dict) -> dict[str, str]:
+    x = ev.get("carrier_prior_adjusted")
+    if not x:
+        return {}
+    q500 = next(q for q in x["budget"] if q["reviewed"] == 500)
+    return {"adj": f"{x['adjusted_lift']:.2f}", "adj_lo": f"{x['adjusted_lift_ci95'][0]:.2f}",
+            "adj_hi": f"{x['adjusted_lift_ci95'][1]:.2f}",
+            "q500_with": str(q500["flagged_later_with_holder_tiebreak"]),
+            "q500_without": str(q500["flagged_later_by_complaints_only"])}
 
 
 # rows of the `ftc-eval` table, in print order, and the result each row prints
@@ -202,6 +220,22 @@ def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool 
                             f"data says {want_row}")
     if rows_seen != len(splits):
         problems.append(f"docs/EVIDENCE.md: holder table has {rows_seen} rows, eval.json {len(splits)} splits")
+    # EVIDENCE's matched holder table, one row per start day
+    adjusted = {s["split_day"]: (f"{s['crude_lift_in_compared']:.2f}", f"{s['adjusted_lift']:.2f}",
+                                 f"{s['adjusted_lift_ci95'][0]:.2f}", f"{s['adjusted_lift_ci95'][1]:.2f}",
+                                 f"{s['compared_ranges']:,}", f"{s['open_ranges']:,}")
+                for s in ev.get("carrier_prior_adjusted", {}).get("splits", [])}
+    seen_adjusted = 0
+    for m in re.finditer(r"^\| (2026-\d\d-\d\d) \| (\d+\.\d\d)× \| (\d+\.\d\d)× \| (\d+\.\d\d)–(\d+\.\d\d) \| "
+                         r"([\d,]+) of ([\d,]+) \|$", texts["EVIDENCE"], re.M):
+        seen_adjusted += 1
+        if adjusted.get(m[1]) != m.groups()[1:]:
+            line = texts["EVIDENCE"].count("\n", 0, m.start()) + 1
+            problems.append(f"docs/EVIDENCE.md:{line}: matched holder row {m[1]} says {m.groups()[1:]}; "
+                            f"data says {adjusted.get(m[1])}")
+    if seen_adjusted != len(adjusted):
+        problems.append(f"docs/EVIDENCE.md: matched holder table has {seen_adjusted} rows, "
+                        f"eval.json {len(adjusted)} splits")
     demo_carriers = json.loads((root / "docs" / "data" / "carriers.json").read_text(encoding="utf-8"))["carriers"]
     if demo_carriers[:15] != ev["carriers"][:15]:
         problems.append("docs/data/carriers.json: top 15 holders differ from data/ftc/eval.json")

@@ -18,7 +18,7 @@ repository root after `pip install -e .`.
 | FCC cross-check: 49 of 50 largest ranges vs 9% random | `data/ftc/eval.json` (`fcc_crosscheck`), `data/fcc/` | `crosscheck.crosscheck(...)` in `dropnet/ftc/crosscheck.py` |
 | Hybrid search: 0.78 vs 0.29 precision at 10 on 14 descriptions | `data/ftc/search_eval.json` | `dropnet/ftc/semantic.py` (`evaluate`), needs `pip install -e .[semantic]` |
 | Range holders: flagged ranges per 100 ranges held, e.g. 21.2 for one carrier vs 1.0 for Verizon Wireless | `data/ftc/eval.json` (`carriers`) | `python -m dropnet ftc-numbering --eval-only` |
-| Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days) | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`) | `python -m dropnet ftc-numbering --eval-only` |
+| Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaints and area code | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
 | Real agent, 40 numbers, with and without the MCP tool | `data/ftc/live_agent_eval.json` | `python -m dropnet ftc-live-agent-eval` (calls the `claude` CLI) |
 | Blinded review of 30 ranges by one reviewer | [validation-study/EXPERT_REVIEW.md](validation-study/EXPERT_REVIEW.md) | protocol in [validation-study/PROTOCOL.md](validation-study/PROTOCOL.md) |
 | Relate extension: 296,273 reports → 6,091 ranges in 33 s | — | `python -m dropnet relate-ext`, then `relate run dropnet-ftc --path data/ftc/raw -d graph` |
@@ -79,6 +79,30 @@ The same test from other start days and with 25 leaders:
 | 2026-11-02 | 25 | 6.6% | 1.7% | 3.8× |
 | 2026-11-06 | 10 | 4.3% | 1.1% | 3.8× |
 | 2026-11-06 | 25 | 3.9% | 0.9% | 4.1× |
+
+**Adjusted for what the complaints already showed.** The comparison above does not account for the leaders' open
+ranges already having more complaints. So each open range is compared only with ranges in the same stratum: the same
+number of distinct numbers counted for flagging before the split (0, 1, 2, 3–4; five would have flagged it), the same
+number of complaints (1, 2, 3–5, 6+), and the same area code, or the same state where an area code has no match. The
+lift is the Mantel–Haenszel risk ratio across strata, with a 95% interval from resampling ranges within each stratum
+(200 draws). Ranges with no match in the other group are left out and counted.
+
+| First test day | Unadjusted, compared ranges | Matched | 95% interval | Ranges compared |
+|---|---:|---:|---:|---:|
+| 2026-10-20 | 3.17× | 1.57× | 1.50–1.64 | 29,707 of 32,711 |
+| 2026-10-26 | 3.36× | 1.30× | 1.23–1.36 | 42,884 of 47,728 |
+| 2026-11-02 | 3.59× | 1.22× | 1.14–1.31 | 56,187 of 61,384 |
+| 2026-11-06 | 3.69× | 1.19× | 1.07–1.31 | 63,560 of 69,053 |
+
+Most of the 3.7× was the complaints already there: matched, the leaders' ranges are flagged later 1.22× (1.14–1.31) after
+matching as often, still above 1 on every start day. For an analyst who ranks the open ranges by the complaint signal and
+reviews the first N, using the holder only to break ties changes how many of them are flagged later (split 2026-11-02):
+
+| Ranges reviewed | Flagged later, complaints only | With the holder breaking ties |
+|---:|---:|---:|
+| 100 | 48 | 50 |
+| 500 | 270 | 302 |
+| 1,000 | 569 | 587 |
 
 Limits: the holders come from today's NANPA files, not from the complaint dates (assignments do not depend on
 complaints, but some can have changed). A holder issued a number; numbers can be ported, and caller ID can be faked, so

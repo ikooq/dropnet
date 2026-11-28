@@ -1378,5 +1378,129 @@
       "new_flagged_held_by_leaders": 581,
       "top": 25
     }
-  ]
+  ],
+  "carrier_prior_adjusted": {
+    "split_day": "2026-11-02",
+    "top": 10,
+    "open_ranges": 61384,
+    "compared_ranges": 56187,
+    "compared_leader_ranges": 8957,
+    "compared_other_ranges": 47230,
+    "left_out_ranges": 5197,
+    "strata": 2435,
+    "strata_by_npa": 2321,
+    "strata_by_state": 114,
+    "leader_flagged_later": 0.0746,
+    "other_flagged_later": 0.0208,
+    "crude_lift_in_compared": 3.59,
+    "adjusted_lift": 1.22,
+    "adjusted_lift_ci95": [
+      1.14,
+      1.31
+    ],
+    "bootstrap_reps": 200,
+    "budget": [
+      {
+        "reviewed": 100,
+        "flagged_later_by_complaints_only": 48,
+        "flagged_later_with_holder_tiebreak": 50
+      },
+      {
+        "reviewed": 500,
+        "flagged_later_by_complaints_only": 270,
+        "flagged_later_with_holder_tiebreak": 302
+      },
+      {
+        "reviewed": 1000,
+        "flagged_later_by_complaints_only": 569,
+        "flagged_later_with_holder_tiebreak": 587
+      }
+    ],
+    "splits": [
+      {
+        "split_day": "2026-10-20",
+        "top": 10,
+        "open_ranges": 32711,
+        "compared_ranges": 29707,
+        "compared_leader_ranges": 5926,
+        "compared_other_ranges": 23781,
+        "left_out_ranges": 3004,
+        "strata": 1694,
+        "strata_by_npa": 1565,
+        "strata_by_state": 129,
+        "leader_flagged_later": 0.2226,
+        "other_flagged_later": 0.0703,
+        "crude_lift_in_compared": 3.17,
+        "adjusted_lift": 1.57,
+        "adjusted_lift_ci95": [
+          1.5,
+          1.64
+        ],
+        "bootstrap_reps": 200
+      },
+      {
+        "split_day": "2026-10-26",
+        "top": 10,
+        "open_ranges": 47728,
+        "compared_ranges": 42884,
+        "compared_leader_ranges": 7543,
+        "compared_other_ranges": 35341,
+        "left_out_ranges": 4844,
+        "strata": 2075,
+        "strata_by_npa": 1962,
+        "strata_by_state": 113,
+        "leader_flagged_later": 0.1346,
+        "other_flagged_later": 0.0401,
+        "crude_lift_in_compared": 3.36,
+        "adjusted_lift": 1.3,
+        "adjusted_lift_ci95": [
+          1.23,
+          1.36
+        ],
+        "bootstrap_reps": 200
+      },
+      {
+        "split_day": "2026-11-02",
+        "top": 10,
+        "open_ranges": 61384,
+        "compared_ranges": 56187,
+        "compared_leader_ranges": 8957,
+        "compared_other_ranges": 47230,
+        "left_out_ranges": 5197,
+        "strata": 2435,
+        "strata_by_npa": 2321,
+        "strata_by_state": 114,
+        "leader_flagged_later": 0.0746,
+        "other_flagged_later": 0.0208,
+        "crude_lift_in_compared": 3.59,
+        "adjusted_lift": 1.22,
+        "adjusted_lift_ci95": [
+          1.14,
+          1.31
+        ],
+        "bootstrap_reps": 200
+      },
+      {
+        "split_day": "2026-11-06",
+        "top": 10,
+        "open_ranges": 69053,
+        "compared_ranges": 63560,
+        "compared_leader_ranges": 9527,
+        "compared_other_ranges": 54033,
+        "left_out_ranges": 5493,
+        "strata": 2585,
+        "strata_by_npa": 2481,
+        "strata_by_state": 104,
+        "leader_flagged_later": 0.0424,
+        "other_flagged_later": 0.0115,
+        "crude_lift_in_compared": 3.69,
+        "adjusted_lift": 1.19,
+        "adjusted_lift_ci95": [
+          1.07,
+          1.31
+        ],
+        "bootstrap_reps": 200
+      }
+    ]
+  }
 }

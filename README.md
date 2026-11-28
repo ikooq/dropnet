@@ -1,6 +1,6 @@
 # Dropnet
 
-![Checking 771-999-0716 in the browser demo, then the range timeline and the carriers that hold flagged ranges](docs/img/demo.gif)
+![Checking 771-999-0716 in the browser demo: its range's holder and block assignee, the range graph, another range of the same holder, and the carrier table](docs/img/demo.gif)
 
 **Scam reports arrive one at a time; the scams don't.** Most numbers in FTC complaints are reported only once, so a
 list of numbers is always behind, but the six-digit number **ranges** behind them keep coming back.
@@ -34,7 +34,9 @@ complaints for the first time. No list of numbers could have held them; the rang
 **Why a graph.** Each US range links to the carrier NANPA lists as its holder. One traversal shows that four of the 15
 holders with the most flagged ranges hold 20 or more flagged ranges per 100 they hold, against about 1 for the three
 largest wireless carriers, and that unflagged ranges of the leading holders became flagged later 3.7 times as often as
-others.
+others. Matched on earlier complaints and area code, that falls to 1.22× (1.14–1.31) after matching: most of the gap was the
+complaints already there. In a review queue of the first 500 ranges, 302 were flagged later when the holder broke ties,
+against 270 by complaints alone.
 
 A range or a holder is a lead for a person to check, not proof: complaints are unverified, caller ID can be faked, and
 numbers can be ported. Dropnet never blocks anything.
@@ -69,8 +71,9 @@ Bolt. [How it uses Relate](#how-it-uses-relate)
 GIL, so the server waits during that first load. The page itself appears at once, later requests are fast, and the
 browser demo, on a smaller graph, loads in about 2 seconds.
 
-**What is still open?** Three things, named as next steps rather than results. The 3.7× for leading holders is an
-unadjusted comparison: their ranges may differ in earlier complaint volume and geography. Whether Dropnet helps analysts
+**What is still open?** Three things, named as next steps rather than results. The holder signal is small once
+matched on earlier complaints and area code, 1.22× (1.14–1.31) after matching, and rests on one month of data. Whether Dropnet
+helps analysts
 decide better was not measured; one blinded reviewer rated 30 ranges. And the effect on legitimate callers is unknown,
 because the FTC data hold none. [Evidence index](docs/EVIDENCE.md)
 

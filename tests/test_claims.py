@@ -138,3 +138,16 @@ def test_unmeasured_outcomes_are_reported(tmp_path):
     problems = claims.check(root)
     assert len(problems) == 1 and problems[0].startswith("docs/devpost.md:")
     assert problems[0].endswith("unmeasured claim 'Stops fraud'")
+
+
+def test_a_new_matched_holder_result_flags_every_stale_text(tmp_path):
+    root = copy_project(tmp_path)
+    ev_path = root / "data" / "ftc" / "eval.json"
+    ev = json.loads(ev_path.read_text(encoding="utf-8"))
+    ev["carrier_prior_adjusted"]["adjusted_lift"] = 1.5
+    ev["carrier_prior_adjusted"]["splits"][0]["adjusted_lift"] = 9.99
+    ev_path.write_text(json.dumps(ev), encoding="utf-8")
+    problems = claims.check(root)
+    stale = {p.split(":")[0] for p in problems if "data says 1.50" in p}
+    assert stale == {"README.md", "docs/EVIDENCE.md", "docs/devpost.md", "docs/img/architecture.svg"}
+    assert any("matched holder row 2026-10-20" in p for p in problems)

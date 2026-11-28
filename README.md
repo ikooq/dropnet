@@ -1,6 +1,21 @@
 # Dropnet
 
-**Scam reports arrive one at a time. The scams don't.** 92% of the 248,930 phone numbers in 296,273 FTC complaints
+![Checking 771-999-0716 in the browser demo, then the range timeline and the carriers that hold flagged ranges](docs/img/demo.gif)
+
+**Scam reports arrive one at a time; the scams don't.** Most numbers in FTC complaints are reported only once, so a
+list of numbers is always behind, but the six-digit number **ranges** behind them keep coming back.
+
+**Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
+14.5%, so the gain is from watching ranges, not from our ranking). What Dropnet adds is the graph: who holds each range,
+and which other flagged ranges share that holder.
+
+[![Open the demo, no install](https://img.shields.io/badge/Open_the_demo-no_install-d9480f?style=for-the-badge)](https://ikooq.github.io/dropnet/)
+[![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](VIDEO_LINK_BEFORE_SUBMITTING)
+[![Every result, its method and its limits](https://img.shields.io/badge/Evidence-methods_and_limits-30363d?style=for-the-badge)](docs/EVIDENCE.md)
+
+## What it found
+
+92% of the 248,930 phone numbers in 296,273 FTC complaints
 were reported exactly once, so a list of reported numbers is always behind. What repeats is the **range**, the first six
 digits of a number. Dropnet connects the complaints, numbers, ranges and the carriers that hold those ranges in one
 Relate graph, so an analyst can see the pattern and follow the evidence.
@@ -22,9 +37,39 @@ others.
 A range or a holder is a lead for a person to check, not proof: complaints are unverified, caller ID can be faked, and
 numbers can be ported. Dropnet never blocks anything.
 
-[Open the browser demo](https://ikooq.github.io/dropnet/#early) · [Every result, its method and its limits](docs/EVIDENCE.md)
+## Judge FAQ
 
-![Checking 771-999-0716 in the browser demo: its range has 53 reported numbers](docs/img/demo-check.png)
+**Caller ID can be faked. Doesn't that break this?** It limits it, and Dropnet says so. Ranges are built only from
+reports whose caller area code differs from the consumer's, since faked local numbers usually copy the consumer's own
+area code; every answer carries a spoofing caution, and a holder is never called the caller.
+[Who holds flagged ranges](docs/EVIDENCE.md#who-holds-flagged-ranges)
+
+**What about legitimate callers in a flagged range?** A range covers up to 10,000 numbers, and the FTC data contain no
+legitimate calls, so their share is unknown. That is why Dropnet ranks leads for a person and never blocks; a what-if
+counts matching complaints, not harm avoided. [Limits](docs/EVIDENCE.md#equal-budget-comparison)
+
+**Why not just block reported numbers?** Most reported numbers appear once, so a number list only knows yesterday's
+numbers. Range `365-826` was flagged on Oct 19, and 323 numbers from it first showed up in complaints after that day.
+[Evidence index](docs/EVIDENCE.md)
+
+**Your ranking doesn't beat a simple one. Why use it?** Right: at the same budget, ranking ranges by how many numbers
+were reported from them matched slightly more. The gain is from watching ranges at all; we keep our filter because it
+leaves out area-code matches, which protects people whose numbers are faked. The value is the graph around each range.
+[Equal-budget comparison](docs/EVIDENCE.md#equal-budget-comparison)
+
+**What does Relate give that a table doesn't?** One file holds complaints, numbers, ranges and their NANPA holders as a
+graph: one Cypher traversal goes number → range → holder → that holder's other flagged ranges, what-ifs run in a
+transaction that is rolled back, and the same graph runs in the browser (WebAssembly), behind MCP for agents and over
+Bolt. [How it uses Relate](#how-it-uses-relate)
+
+**Why does the local app take about 10 seconds the first time?** Relate opens the 89 MB file while holding Python's
+GIL, so the server waits during that first load. The page itself appears at once, later requests are fast, and the
+browser demo, on a smaller graph, loads in about 2 seconds.
+
+**How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
+check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.
+A forward test was frozen on Nov 23, before its data existed, and is scored on Dec 8.
+[Evidence index](docs/EVIDENCE.md) · [Pre-registration](docs/prediction/README.md)
 
 ## Run locally
 

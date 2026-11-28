@@ -102,7 +102,7 @@ def _print_eval(r: dict) -> None:
 
 def cmd_check_claims(a: argparse.Namespace) -> int:
     from . import claims
-    return claims.main(graph=a.graph)
+    return claims.main(graph=a.graph, submission=a.submission)
 
 
 def cmd_ftc_eval(a: argparse.Namespace) -> int:
@@ -307,6 +307,7 @@ def register(sub) -> None:
     fe.set_defaults(fn=cmd_ftc_eval)
     cc = sub.add_parser("check-claims", help="check the numbers in README, EVIDENCE, devpost and the diagram")
     cc.add_argument("--graph", action="store_true", help="also recount reports in data/ftc.rl")
+    cc.add_argument("--submission", action="store_true", help="also fail on placeholders such as the video link")
     cc.set_defaults(fn=cmd_check_claims)
 
     s = sub.add_parser("serve", help="run the web UI + API on a working copy of data/ftc.rl")

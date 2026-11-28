@@ -8,7 +8,19 @@
 
 ## Screenshots (upload to the Devpost gallery)
 
-In this order (the first is the cover): 1. `docs/img/demo-check.png` (number check), 2. `docs/img/app-graph.png` (its range linked to other flagged ranges through the holder), 3. `docs/img/holders.png` (who holds flagged ranges), 4. `docs/img/demo-early.png` (the 365-826 timeline), 5. `docs/img/app-lookup.png` (a number's prefix holder and block assignee), 6. `docs/img/architecture.png` (data flow; Devpost does not take SVG).
+In this order (the first is the cover): 1. `docs/img/demo.gif` (12-second walk-through: number check, range timeline, holders), 2. `docs/img/demo-check.png` (number check), 3. `docs/img/app-graph.png` (its range linked to other flagged ranges through the holder), 4. `docs/img/holders.png` (who holds flagged ranges), 5. `docs/img/demo-early.png` (the 365-826 timeline), 6. `docs/img/app-lookup.png` (a number's prefix holder and block assignee), 7. `docs/img/architecture.png` (data flow; Devpost does not take SVG).
+
+## In short (paste this first in "About the project")
+
+**The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
+
+**The idea.** The six-digit number ranges behind those numbers keep coming back. Dropnet puts the FTC complaints, numbers, ranges and the carriers NANPA lists as their holders into one Relate graph, so an analyst can see a range build up and follow it to its holder and that holder's other flagged ranges.
+
+**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. A forward test frozen on Nov 23 is scored on Dec 8.
+
+**The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no legitimate calls. A range or holder is a lead for a person to check; Dropnet never blocks anything.
+
+[Try the demo, no install](https://ikooq.github.io/dropnet/) · [Every result, its method and its limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md)
 
 ## Inspiration
 

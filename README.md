@@ -1,6 +1,6 @@
 # Dropnet
 
-![Checking 771-999-0716 in the browser demo, then the range timeline and the carriers that hold flagged ranges](docs/img/demo.gif)
+![Checking 771-999-0716 in the browser demo: its range's holder and block assignee, the range graph, another range of the same holder, and the carrier table](docs/img/demo.gif)
 
 **Scam reports arrive one at a time; the scams don't.** Most numbers in FTC complaints are reported only once, so a
 list of numbers is always behind, but the six-digit number **ranges** behind them keep coming back.

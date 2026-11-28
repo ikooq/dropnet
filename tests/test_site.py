@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from dropnet import site, store
 from dropnet.ftc import campaigns, load, numbering
@@ -41,7 +42,6 @@ def test_export_marks_spoofed_numbers(tmp_path):
 
 
 def test_site_files_exist():
-    from pathlib import Path
     root = Path(__file__).resolve().parent.parent / "docs"
     html = (root / "index.html").read_text(encoding="utf-8")
     assert "@relate/relate-wasm@1.0.1/relate.js" in (root / "app.js").read_text(encoding="utf-8")
@@ -49,6 +49,53 @@ def test_site_files_exist():
     assert '"data/carriers.json?v=" + DATA_V' in (root / "app.js").read_text(encoding="utf-8")
     assert "Who holds flagged ranges" in html
     assert "<title>" in html
+
+
+def test_export_adds_numbering_walkthrough_below_top_cutoff(tmp_path):
+    snapshot = tmp_path / "ftc.rl"
+    with store.open_store(snapshot) as conn:
+        load.load_reports(conn, [R(i, f"771999{716 + i:04d}") for i in range(5)]
+                          + [R(i + 5, f"228333{i:04d}") for i in range(5)]
+                          + [R(i + 10, f"217834{i:04d}") for i in range(7)]
+                          + [R(17, "7719990716", victim_npa="771")])
+        campaigns.write_campaigns(conn)
+        store.rows(conn, """
+            MATCH (sample:Block {npa_nxx: '771999'}), (peer:Block {npa_nxx: '228333'})
+            CREATE (prefix:Carrier {ocn: '965H'})-[:PART_OF]->(:CarrierGroup {name: 'FRACTEL, LLC'}),
+                   (sample)-[:HELD_BY]->(prefix), (peer)-[:HELD_BY]->(prefix),
+                   (s:SubBlock {id: '7719990'})-[:PART_OF]->(sample),
+                   (s)-[:ASSIGNED_TO]->(:Carrier {ocn: '850D'})-[:PART_OF]->(:CarrierGroup {name: 'ONVOY, LLC'})
+        """)
+
+    data = site.export(snapshot, tmp_path / "graph.json", eval_path=tmp_path / "missing.json", top=1)
+    pools = {p["block"]: p for p in data["pools"]}
+    assert set(pools) == {"217834", "228333", "771999"}
+    assert pools["771999"]["all_reports"] == 6
+    assert pools["771999"]["reports"] == 5
+    assert data["numbering"] == {
+        "holders": [{"block": b, "ocn": "965H", "carrier": "FRACTEL, LLC"} for b in ("228333", "771999")],
+        "subblocks": [{"subblock": "7719990", "block": "771999", "ocn": "850D", "carrier": "ONVOY, LLC"}],
+    }
+
+
+def test_public_graph_slice_contains_sample_holder_and_fits_size_budget():
+    path = site.SITE_DATA
+    assert path.stat().st_size <= 2_727_398 + 1_000_000  # main before adding the NANPA slice
+    graph = json.loads(path.read_text(encoding="utf-8"))
+    numbering = graph["numbering"]
+    assert {"block": "771999", "ocn": "965H", "carrier": "FRACTEL, LLC"} in numbering["holders"]
+    assert {"subblock": "7719990", "block": "771999", "ocn": "850D", "carrier": "ONVOY, LLC"} in numbering["subblocks"]
+    pool_blocks = {p["block"] for p in graph["pools"]}
+    assert any(h["ocn"] == "965H" and h["block"] != "771999" and h["block"] in pool_blocks for h in numbering["holders"])
+    assert all(h["block"] in pool_blocks for h in numbering["holders"])
+
+
+def test_public_holder_template_keeps_assignments_and_caution_together():
+    html = (site.SITE_DATA.parent.parent / "index.html").read_text(encoding="utf-8")
+    panel = html.split('<template id="numbering-template">', 1)[1].split("</template>", 1)[0]
+    assert "data-prefix-holder" in panel and "data-block-assignee" in panel
+    assert 'class="caution">A holder issued numbers; it is not the caller.' in panel
+    assert "The Cypher behind this" in panel
 
 
 def test_export_carrier_ranking_and_caution(tmp_path):

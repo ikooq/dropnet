@@ -118,8 +118,23 @@ def test_submission_mode_fails_on_the_video_placeholder(tmp_path):
     root = copy_project(tmp_path)
     assert claims.check(root) == []
     assert claims.check(root, submission=True) == [
-        "README.md:13: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
+        "README.md:13: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced",
+        "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
     readme = root / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
                                                                  "https://youtu.be/example"), encoding="utf-8")
+    assert claims.check(root, submission=True) == [
+        "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
+    devpost = root / "docs/devpost.md"
+    devpost.write_text(devpost.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
+                                                                   "https://youtu.be/example"), encoding="utf-8")
     assert claims.check(root, submission=True) == []
+
+
+def test_unmeasured_outcomes_are_reported(tmp_path):
+    root = copy_project(tmp_path)
+    devpost = root / "docs/devpost.md"
+    devpost.write_text(devpost.read_text(encoding="utf-8") + "The range rule Stops fraud.", encoding="utf-8")
+    problems = claims.check(root)
+    assert len(problems) == 1 and problems[0].startswith("docs/devpost.md:")
+    assert problems[0].endswith("unmeasured claim 'Stops fraud'")

@@ -38,7 +38,7 @@ def test_freeze_then_check_scores_only_later_files(tmp_path):
     r = pre.check(pred, test)
     assert r["test_files"] == ["DNC_Complaint_Numbers_2026-11-13.csv.gz"]
     s = r["filed_after_freeze"]
-    assert s["complaints"] == 3  # the complaint filed on 2026-11-09 is not after the freeze
+    assert s["complaints"] == 3  # the complaint filed on 2026-11-09 is not after the training cutoff
     assert s["hits"] == {"numbers_only": 1, "numbers_and_geographic_ranges": 2, "numbers_and_all_ranges": 2}
     assert s["never_seen_numbers"] == {"complaints": 2, "in_a_frozen_geographic_range": 1}
 
@@ -116,3 +116,21 @@ def test_frozen_problems_reports_changed_and_missing_files(tmp_path):
 
 def test_the_published_prediction_folder_is_unchanged():
     assert pre.frozen_problems(Path(__file__).parents[1] / "docs" / "prediction") == []
+
+
+def test_strict_post_freeze_cohort_is_separate_and_does_not_change_the_verdicts(tmp_path):
+    import json
+    pred, test = frozen_example(tmp_path)
+    write(test, "2026-11-14", [row("3035559996", "2026-11-13"), row("4155550001", "2026-11-13")])
+    manifest = pred / "manifest.json"
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    m["frozen_on"] = "2026-11-12"  # frozen after the first test day: complaints filed on 11-12 are not "after the freeze"
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+    r = pre.check(pred, test, today="2026-12-08")
+    assert r["filed_after_freeze"]["complaints"] == 5        # pre-registered: filed after the training cutoff
+    assert r["filed_after_freeze_date"]["complaints"] == 2   # secondary: filed after the freeze (11-13)
+    assert r["hypotheses"] == pre.hypotheses(r["filed_after_freeze"], r["called_after_freeze"])
+    text = pre.report(r)
+    assert "Filed after the training cutoff (Nov 10)" in text and "Called after the training cutoff (Nov 10)" in text
+    assert "Filed after the freeze (Nov 12), secondary" in text
+    assert "Filed after the freeze |" not in text

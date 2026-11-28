@@ -9,9 +9,11 @@ list of numbers is always behind, but the six-digit number **ranges** behind the
 14.5%, so the gain is from watching ranges, not from our ranking). What Dropnet adds is the graph: who holds each range,
 and which other flagged ranges share that holder.
 
-[![Open the demo, no install](https://img.shields.io/badge/Open_the_demo-no_install-d9480f?style=for-the-badge)](https://ikooq.github.io/dropnet/)
+[![Try 771-999-0716 in the demo, no install](https://img.shields.io/badge/Try-771--999--0716-d9480f?style=for-the-badge)](https://ikooq.github.io/dropnet/#n=7719990716)
 [![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](VIDEO_LINK_BEFORE_SUBMITTING)
 [![Every result, its method and its limits](https://img.shields.io/badge/Evidence-methods_and_limits-30363d?style=for-the-badge)](docs/EVIDENCE.md)
+
+No install: the demo runs Relate in your browser. Or watch [range 365-826 being flagged before its numbers were reported](https://ikooq.github.io/dropnet/#early).
 
 ## What it found
 
@@ -53,8 +55,9 @@ numbers. Range `365-826` was flagged on Oct 19, and 323 numbers from it first sh
 [Evidence index](docs/EVIDENCE.md)
 
 **Your ranking doesn't beat a simple one. Why use it?** Right: at the same budget, ranking ranges by how many numbers
-were reported from them matched slightly more. The gain is from watching ranges at all; we keep our filter because it
-leaves out area-code matches, which protects people whose numbers are faked. The value is the graph around each range.
+were reported from them matched slightly more. The gain is from watching ranges at all. Our filter leaves out reports
+whose caller area code matches the consumer's, a common sign of a faked local number; whether that helps the people whose
+numbers are faked was not measured. The value is the graph around each range.
 [Equal-budget comparison](docs/EVIDENCE.md#equal-budget-comparison)
 
 **What does Relate give that a table doesn't?** One file holds complaints, numbers, ranges and their NANPA holders as a
@@ -65,6 +68,11 @@ Bolt. [How it uses Relate](#how-it-uses-relate)
 **Why does the local app take about 10 seconds the first time?** Relate opens the 89 MB file while holding Python's
 GIL, so the server waits during that first load. The page itself appears at once, later requests are fast, and the
 browser demo, on a smaller graph, loads in about 2 seconds.
+
+**What is still open?** Three things, named as next steps rather than results. The 3.7× for leading holders is an
+unadjusted comparison: their ranges may differ in earlier complaint volume and geography. Whether Dropnet helps analysts
+decide better was not measured; one blinded reviewer rated 30 ranges. And the effect on legitimate callers is unknown,
+because the FTC data hold none. [Evidence index](docs/EVIDENCE.md)
 
 **How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
 check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.

@@ -1,67 +1,75 @@
 ---
 name: dropnet-investigator
-description: Investigate fraud campaigns in the Dropnet Relate graph — who is behind a complaint, how complaints connect, where the money went, and what to freeze. Use when the user asks about a complaint (CMP-xxxx), a campaign (CAMP-xxxx), a card, phone, domain or alias in this repo.
+description: Investigate a US phone number or number range in Dropnet's graph of real FTC Do Not Call complaints joined to NANPA numbering records - how often it was reported, whether its six-digit range is flagged, who holds the range and the 1,000-number block, and which other flagged ranges share that holder. Use when the user asks about a phone number, an NPA-NXX range, a carrier or OCN, or a what-if range rule in this repo.
 ---
 
 # Dropnet investigator
 
-The graph lives in `data/dropnet.rl` (a single-file Relate store). Query it through the `dropnet` MCP
-server (tools below). All data is **synthetic**.
+The graph is `data/ftc.rl`: real FTC Do Not Call complaints (US public data) joined to NANPA numbering records,
+in one Relate file. Query it through the `dropnet` MCP server. Complaints are unverified, and caller ID can be faked.
 
 ## Tools (MCP server `dropnet`)
 
 | tool | use it for |
 |---|---|
-| `find_campaign(complaint_id)` | which campaign a complaint belongs to |
-| `explain_link(a, b)` | the evidence path between two complaints + victims' quotes |
-| `top_mules(campaign_id)` | cash-out and mule accounts to freeze |
-| `similar_scripts(text)` | complaints that retell the same scam script |
-| `build_case(campaign_id)` | a complete markdown case file |
-| `read_cypher(statement)` | anything else, read-only |
-| `get_schema()` | labels, relationship types and counts |
+| `assess_number(number)` | a number's reports, verdict, its range, and both NANPA roles: `holder.prefix_holder` and `holder.thousands_block_assignee` |
+| `carriers(limit)` | holders ranked by flagged ranges, with flagged ranges per 100 ranges held |
+| `carrier_detail(carrier, limit)` | one holder's flagged ranges, rate centers, states and complaint categories |
+| `ftc_campaigns(limit, kind)` | flagged ranges (`kind: pool`) and repeat numbers, by report volume |
+| `search_ranges(text, state, limit)` | ranges whose complaints match a description, optionally in one state |
+| `whatif_block(blocks, numbers, since_day)` | how many reports hypothetical range or number rules would match; rolled back |
+| `ftc_summary()` | totals, and per scam type the share of reports with matching caller and consumer area codes |
+| `get_schema()` | labels and relationship types with counts |
+| `read_cypher(statement, params)` | anything else, one read-only statement |
+
+## Two holder roles
+
+- **Prefix holder** (`holder.prefix_holder`): the carrier NANPA lists for the six-digit NPA-NXX range. The counts
+  `ranges_held` and `flagged_ranges_held` belong to this company only.
+- **1,000-block assignee** (`holder.thousands_block_assignee`): the carrier a 1,000-number block inside that range
+  was assigned to. It can differ from the prefix holder.
+
+Name them separately whenever both are present. A holder issued numbers; it is not the caller.
 
 ## Graph model
 
 ```
-(Complaint)-[:CONTACTED_BY]->(Phone)          (Complaint)-[:PAID_TO]->(Card|Account)
-(Card)-[:FORWARDED_TO {amount_kzt}]->(Card)   (Complaint)-[:VISITED]->(Url)-[:ON_DOMAIN]->(Domain)
-(Complaint)-[:MENTIONS_PERSONA]->(Persona)    (Complaint)-[:USED_TACTIC]->(Tactic)
-(Complaint)-[:SIMILAR_SCRIPT {score}]->(Complaint)   (Complaint)-[:PART_OF]->(Campaign)
-(Extraction)-[:FROM]->(Complaint), (Extraction)-[:FOUND]->(entity)   // quote + character span
+(:Report)-[:FROM_NUMBER]->(:Number {number})-[:IN_BLOCK]->(:Block {npa_nxx})-[:IN_AREA]->(:AreaCode)
+(:Report)-[:ABOUT]->(:Subject), (:Report)-[:VICTIM_IN]->(:State), (:Report)-[:VICTIM_AREA]->(:AreaCode)
+(:FtcCampaign {id, kind: pool|repeat, reports, numbers})-[:USES_BLOCK|USES_NUMBER]->(:Block|:Number)
+(:Block)-[:HELD_BY]->(:Carrier {ocn, name})-[:PART_OF]->(:CarrierGroup {name, codes_held})
+(:Block)-[:IN_RATE_CENTER]->(:RateCenter {name, state})
+(:Number)-[:IN_SUBBLOCK]->(:SubBlock {id})-[:ASSIGNED_TO]->(:Carrier)
 ```
-Keys: `Complaint.id`, `Phone.e164`, `Card.pan_masked`, `Account.iban`, `Domain.name`, `Persona.name`, `Campaign.id`.
-`hub = true` marks legitimate shared numbers (e.g. marketplace support) — never use them as evidence.
-`Card.role_hint` is `mule` (paid by 2+ victims) or `cashout` (end of a FORWARDED_TO chain).
 
 ## Recipes
 
 ```cypher
-// 1. Where does the money of a campaign end up?
-MATCH (c:Complaint)-[:PART_OF]->(:Campaign {id: $camp})
-MATCH (c)-[:PAID_TO]->()-[:FORWARDED_TO*0..3]->(sink) WHERE NOT (sink)-[:FORWARDED_TO]->()
-RETURN coalesce(sink.pan_masked, sink.iban) AS sink, count(DISTINCT c) AS victims ORDER BY victims DESC
+// 1. From a number to its range's holder, then that holder's other flagged ranges
+MATCH (:Number {number: $number})-[:IN_BLOCK]->(b:Block)-[:HELD_BY]->(c:Carrier)
+MATCH (p:FtcCampaign {kind: 'pool'})-[:USES_BLOCK]->(o:Block)-[:HELD_BY]->(c)
+WHERE o.npa_nxx <> b.npa_nxx
+RETURN b.npa_nxx AS range, c.ocn AS ocn, o.npa_nxx AS other_range, p.reports AS reports
+ORDER BY reports DESC LIMIT 10
 
-// 2. Phones used against victims in 3+ regions
-MATCH (c:Complaint)-[:CONTACTED_BY]->(p:Phone) WHERE NOT coalesce(p.hub, false)
-WITH p, collect(DISTINCT c.region) AS regions WHERE size(regions) >= 3 RETURN p.e164, regions
+// 2. A flagged range: its numbers and report counts
+MATCH (:FtcCampaign {id: $campaign})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number)
+RETURN n.number AS number, n.reports AS reports ORDER BY reports DESC LIMIT 20
 
-// 3. The quote behind one link
-MATCH (x:Extraction {complaint_id: $cmp})-[:FOUND]->(e) RETURN x.kind, x.value, x.quote
-
-// 4. Complaints not yet linked but with a near-identical script
-MATCH (a:Complaint)-[s:SIMILAR_SCRIPT]-(b:Complaint)-[:PART_OF]->(k:Campaign)
-WHERE NOT (a)-[:PART_OF]->() AND s.score > 0.85 RETURN a.id, k.id, s.score ORDER BY s.score DESC
-
-// 5. Cross-region campaigns
-MATCH (c:Complaint)-[:PART_OF]->(k:Campaign) WITH k, count(DISTINCT c.region) AS r WHERE r >= 3 RETURN k.id, r
-
-// 6. Vector search for a script
-CALL db.index.vector.queryNodes('complaint_script', 5, $vector) YIELD node, score RETURN node.id, score
+// 3. Prefix holder and 1,000-block assignee of one number
+MATCH (n:Number {number: $number})-[:IN_BLOCK]->(:Block)-[:HELD_BY]->(:Carrier)-[:PART_OF]->(g:CarrierGroup)
+OPTIONAL MATCH (n)-[:IN_SUBBLOCK]->(s:SubBlock)-[:ASSIGNED_TO]->(:Carrier)-[:PART_OF]->(a:CarrierGroup)
+RETURN g.name AS prefix_holder, s.id AS block, a.name AS block_assignee
 ```
+
+`$number` is ten digits (`7719990716`); `$campaign` is `POOL-` plus the six-digit range (`POOL-771999`).
 
 ## Rules for answers
 
-1. Every claim cites **node ids**, a **path** (from `explain_link` or a Cypher path) and at least one **victim
-   quote** (from `Extraction.quote`).
-2. Say how strong the link is: shared identifier / money trail (strong) vs. script similarity (weak).
-3. Never present synthetic data as real; never print full card numbers (they are stored masked).
+1. Always relay the `caution` field, and `holder.caution` when present. Caller ID can be faked; an area-code match
+   is a possible sign of spoofing, not proof.
+2. Never call a number's owner, a holder or an assignee a scammer. Describe the reports and the numbering records.
+3. Follow `advice.block`. When it is `nothing`, do not recommend blocking based on these records.
+4. Say what a count is: reports are unverified complaints; a what-if counts matching reports, not calls prevented,
+   and legitimate-call impact is unknown.
+5. Cite the evidence: the number or range, the tool or Cypher that returned it, and the counts.

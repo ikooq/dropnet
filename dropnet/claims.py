@@ -142,6 +142,16 @@ def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
     return problems
 
 
+# Outcomes Dropnet never measured. The texts may say what a rule matches or excludes, not that it protects anyone.
+BANNED = re.compile(r"\b(protects|prevents|stops fraud|blocks scams)\b", re.I)
+BANNED_IN = ("README", "EVIDENCE", "devpost")
+
+
+def unmeasured_words(texts: dict[str, str]) -> list[str]:
+    return [f"{FILES[key]}:{texts[key].count(chr(10), 0, m.start()) + 1}: unmeasured claim '{m[0]}'"
+            for key in BANNED_IN for m in BANNED.finditer(texts[key])]
+
+
 # Must be replaced before the submission: `check-claims --submission` fails while any remains
 PLACEHOLDERS = ("VIDEO_LINK_BEFORE_SUBMITTING",)
 
@@ -196,6 +206,7 @@ def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool 
     if demo_carriers[:15] != ev["carriers"][:15]:
         problems.append("docs/data/carriers.json: top 15 holders differ from data/ftc/eval.json")
     problems += prediction_problems(root, texts)
+    problems += unmeasured_words(texts)
     if submission:
         problems += placeholders(texts)
     if graph:

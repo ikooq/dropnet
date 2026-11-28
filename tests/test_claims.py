@@ -83,7 +83,12 @@ def test_a_published_dry_run_is_reported(tmp_path):
 
 
 def test_a_published_result_must_be_stated_in_the_texts(tmp_path):
+    import re
     root = copy_project(tmp_path)
+    # After Dec 8 the real texts carry the real sentence; this test needs copies without it
+    for f in ("README.md", "docs/EVIDENCE.md", "docs/devpost.md"):
+        text = (root / f).read_text(encoding="utf-8")
+        (root / f).write_text(re.sub(claims.FORWARD.pattern + r"\.?", "", text), encoding="utf-8")
     forward_result(root, complete=True)
     assert sorted(claims.check(root)) == [f"{f}: missing the forward-test result sentence"
                                           for f in ("README.md", "docs/EVIDENCE.md", "docs/devpost.md")]

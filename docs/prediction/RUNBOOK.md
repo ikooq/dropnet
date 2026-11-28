@@ -4,6 +4,22 @@ The lists in this folder were frozen on 2026-11-23. The test set is fixed in [RE
 file dated after 2026-11-19 and available on **2026-12-08**. Run these steps on 2026-12-08 or later, and before about
 2026-12-31: the FTC page lists only the last ~25 business days, so later the first test files drop off it.
 
+## Timetable for 2026-12-08 (submission deadline 2026-12-09)
+
+"Available on 2026-12-08" is read in US Eastern time, the FTC's. Check the exact deadline hour on the Devpost page.
+
+| When (US Eastern) | Local UTC+5 | Step | Time it took in the rehearsal |
+|---|---|---|---|
+| Dec 8, 12:00–20:00 | Dec 8 22:00 – Dec 9 06:00 | 1–2: update, download the test files | 30 s (22 files listed) |
+| right after | | 3: dry run, then the real run | 5 s |
+| right after | | 4: add the result sentence to README, EVIDENCE, devpost | 10–15 min by hand |
+| right after | | 5: `check-claims --graph`, pytest, commit, push | 3 min |
+| within the hour | | pull request, CI (~1 min), merge, GitHub Pages (~1 min) | 10 min |
+| before the deadline | | Devpost: re-read the text, submit | — |
+
+Allow about an hour in all. A full rehearsal on 2026-11-28, in a throwaway worktree with `today` set to 2026-12-08 and
+no push, ran steps 1–5 in 3 min 19 s and passed every check.
+
 Nothing below changes the frozen lists, the rule or the hypotheses. `check` refuses to run if a frozen list no longer
 matches its hash in `manifest.json`, and `check-claims` reports the same.
 

@@ -102,6 +102,42 @@ def cli_vs_browser(ev: dict, demo: dict) -> list[str]:
     return problems
 
 
+PREDICTION = Path("docs") / "prediction"
+FROZEN = (("numbers", "numbers.txt"), ("ranges", "ranges.txt"), ("seen_numbers", "seen_numbers.txt.gz"))
+# How README, EVIDENCE and devpost state the result once it exists (docs/prediction/RUNBOOK.md, step 4)
+FORWARD = re.compile(r"Pre-registered forward test \(result\): (\d+\.\d)% → (\d+\.\d)% \((\d+\.\d+)×\)")
+
+
+def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
+    """The frozen lists must match their manifest hashes. Once result-<day>.json is published it must be a complete
+    run, and README, EVIDENCE and devpost must state its numbers in the RUNBOOK's sentence."""
+    import hashlib
+    pred = root / PREDICTION
+    manifest = json.loads((pred / "manifest.json").read_text(encoding="utf-8"))
+    problems = []
+    for name, file in FROZEN:
+        path = pred / file
+        if not path.exists():
+            problems.append(f"{PREDICTION.as_posix()}/{file}: missing")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != manifest["frozen"][f"{name}_sha256"]:
+            problems.append(f"{PREDICTION.as_posix()}/{file}: changed since it was frozen (manifest.json hash)")
+    for result_file in sorted(pred.glob("result-*.json")):
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+        where = f"{PREDICTION.as_posix()}/{result_file.name}"
+        if not result.get("complete"):
+            problems.append(f"{where}: a dry run is published as the result")
+            continue
+        f = result["filed_after_freeze"]
+        want = (pct(f["shares"]["numbers_only"]), pct(f["shares"]["numbers_and_geographic_ranges"]),
+                f"{f['lift_geographic']}")
+        for key in ("README", "EVIDENCE", "devpost"):
+            found = [m.groups() for m in FORWARD.finditer(texts[key].replace("\n", " "))]
+            if not found:
+                problems.append(f"{FILES[key]}: missing the forward-test result sentence")
+            problems += [f"{FILES[key]}: forward test says {g}, {where} says {want}" for g in found if g != want]
+    return problems
+
+
 def check(root: Path | str = config.ROOT, graph: bool = False) -> list[str]:
     """Return a list of problems; empty means every claim matches the data."""
     root = Path(root)
@@ -146,6 +182,7 @@ def check(root: Path | str = config.ROOT, graph: bool = False) -> list[str]:
     demo_carriers = json.loads((root / "docs" / "data" / "carriers.json").read_text(encoding="utf-8"))["carriers"]
     if demo_carriers[:15] != ev["carriers"][:15]:
         problems.append("docs/data/carriers.json: top 15 holders differ from data/ftc/eval.json")
+    problems += prediction_problems(root, texts)
     if graph:
         from . import store
         conn = store.open_store(root / "data" / "ftc.rl", read_only=True)

@@ -12,13 +12,35 @@ async function api(path, opts) {
 const post = (path, data) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
 
 /* ---------------------------------------------------------------- tabs */
+const tabs = [...document.querySelectorAll(".tabs [role='tab']")];
 function showTab(name) {
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
+  for (const tab of tabs) {
+    const selected = tab.dataset.tab === name;
+    tab.classList.toggle("active", selected);
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    panel.classList.toggle("active", selected);
+    panel.hidden = !selected;
+  }
   if (name === "real" && ftcCy) setTimeout(() => ftcCy.resize() && ftcCy.fit(undefined, 24), 0);
   history.replaceState(null, "", `#${name}`);
 }
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+tabs.forEach((tab) => tab.addEventListener("click", () => showTab(tab.dataset.tab)));
+$(".tabs").addEventListener("keydown", (event) => {
+  const current = tabs.indexOf(event.target);
+  const next = { ArrowRight: (current + 1) % tabs.length, ArrowLeft: (current + tabs.length - 1) % tabs.length,
+    Home: 0, End: tabs.length - 1 }[event.key];
+  if (current < 0 || next === undefined) return;
+  event.preventDefault();
+  showTab(tabs[next].dataset.tab);
+  tabs[next].focus();
+});
+$(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  showTab("real");
+  $("#num-in").focus();
+});
 
 /* ---------------------------------------------------------------- query */
 const QUERIES = [
@@ -184,12 +206,25 @@ async function loadReal() {
   if (initial && !latestGraphRequest) await openFtc(initial.id);
   return true;
 }
-let latestGraphRequest = 0;
+let latestGraphRequest = 0, lookupTrip;
 const fmtRange = (block) => `${block.slice(0, 3)}-${block.slice(3)}`;
+function updateReturnControls(id) {
+  $("#ftc-navigation").hidden = !lookupTrip;
+  const back = $("#return-range");
+  back.hidden = !lookupTrip || lookupTrip.range === id;
+  back.dataset.rangeCampaign = lookupTrip?.range || "";
+}
+
+$("#return-lookup").addEventListener("click", () => {
+  const target = lookupTrip?.trigger.isConnected ? lookupTrip.trigger : $("#num-in");
+  target.focus();
+});
+
 async function openFtc(id) {
   const request = ++latestGraphRequest;
   const g = await api(`api/ftc/campaigns/${id}/graph`);
   if (request !== latestGraphRequest) return false;
+  updateReturnControls(id);
   document.querySelectorAll("#ftc-list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   const k = g.campaign, blk = id.replace("POOL-", "");
   $("#ftc-head").innerHTML = `<h2 tabindex="-1">${esc(fmtRange(blk))}-xxxx</h2>
@@ -257,6 +292,10 @@ async function followRange(event) {
   status.textContent = "Loading range…";
   try {
     if (await openFtc(button.dataset.rangeCampaign)) {
+      if (button.closest("#num-out")) {
+        lookupTrip = { range: button.dataset.rangeCampaign, trigger: button };
+        updateReturnControls(lookupTrip.range);
+      }
       const heading = $("#ftc-head h2");
       heading.focus({ preventScroll: true });
       heading.scrollIntoView({ block: "start" });
@@ -284,14 +323,21 @@ function numberingEvidence(holder) {
 let latestAssessment = 0;
 async function assess(number) {
   const request = ++latestAssessment;
+  lookupTrip = null;
+  updateReturnControls();
+  const status = $("#num-status");
   $("#num-in").value = fmtNum(number);
-  $("#num-out").textContent = "Checking the loaded FTC reports…";
+  status.textContent = "Checking the loaded FTC reports…";
+  $("#num-out").textContent = status.textContent;
   let a;
   try {
     if (!String(number).trim()) throw new Error("Enter a 10-digit US or Canadian number.");
     a = await api(`api/ftc/number/${encodeURIComponent(number)}`);
   } catch (e) {
-    if (request === latestAssessment) $("#num-out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    if (request === latestAssessment) {
+      status.textContent = e.message;
+      $("#num-out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    }
     return;
   }
   if (request !== latestAssessment) return;
@@ -306,12 +352,14 @@ async function assess(number) {
     + numberingEvidence(a.holder)
     + (a.pool_campaign_id ? `<div class="range-links"><button type="button" data-range-campaign="${esc(a.pool_campaign_id)}">Open range ${esc(fmtRange(a.block))} in graph</button><span class="muted" role="status"></span></div>` : "")
     + `<div class="caution">${esc(a.caution)}</div>`;
-  document.querySelector(".lookup").scrollIntoView({ behavior: "smooth", block: "center" });
+  status.textContent = `${fmtNum(a.number)}. ${label}. ${a.reports} FTC report${a.reports === 1 ? "" : "s"}.`;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelector(".lookup").scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });
 }
-$("#num-go").addEventListener("click", () => assess($("#num-in").value));
-$("#num-in").addEventListener("keydown", (e) => { if (e.key === "Enter") assess($("#num-in").value); });
+$("#num-form").addEventListener("submit", (event) => { event.preventDefault(); assess($("#num-in").value); });
 $("#num-out").addEventListener("click", followRange);
 $("#ftc-related").addEventListener("click", followRange);
+$("#ftc-navigation").addEventListener("click", followRange);
 
 /* ----------------------------------------------------------------- boot */
 (async function boot() {

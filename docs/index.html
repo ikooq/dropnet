@@ -7,13 +7,12 @@
   <title>Dropnet</title>
   <link rel="icon" href="data:,">
   <meta name="description" content="Check a phone number against FTC unwanted-call complaints. Dropnet explores concentrations of reported numbers, in a Relate graph running in your browser.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-  <link rel="stylesheet" href="style.css?v=9">
-  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+  <link rel="preload" href="data/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script defer src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#num-in">Skip to number lookup</a>
 <header class="top">
   <a class="brand" href="./">Dropnet</a>
   <span class="engine" id="engine">Starting Relate in your browser</span>
@@ -31,10 +30,11 @@
       </form>
       <p>Dropnet uses unverified FTC complaints to show patterns across number ranges, not proof about a caller.</p>
       <p class="quiet" id="num-hint">The number stays in your browser. Result links keep it after #, outside the HTTP request.</p>
-      <div id="num-out" aria-live="polite"></div>
+      <p id="num-status" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="num-out"></div>
     </div>
     <figure class="range">
-      <canvas id="grid" width="500" height="500" aria-label="The 10,000 numbers of this range"></canvas>
+      <canvas id="grid" width="500" height="500" role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"></canvas>
       <figcaption id="grid-cap"></figcaption>
       <div class="key"><span><i class="k-rep"></i>reported</span><span><i class="k-spoof"></i>area-code match (possible spoofing)</span><span><i class="k-none"></i>not reported</span></div>
       <div class="tip" id="grid-tip" hidden></div>
@@ -110,6 +110,10 @@
       <ol class="camp-list" id="list"></ol>
       <div class="camp-main">
         <div class="camp-head" id="head"></div>
+        <div class="graph-navigation" aria-label="Return from the range graph" role="group" hidden>
+          <button type="button" id="return-range" hidden>Back to checked range</button>
+          <button type="button" id="return-lookup">Back to number result</button>
+        </div>
         <div id="graph-numbering"></div>
         <div class="graph-wrap"><div id="ftc-graph"></div><div class="legend" id="legend"></div></div>
         <p class="quiet" id="graph-detail" aria-live="polite"></p>
@@ -121,7 +125,8 @@
     <h2>Ask the graph in Cypher</h2>
     <p class="quiet">These ranges sit in an in-memory Relate database compiled to WebAssembly. Queries run on this page.</p>
     <div class="samples" id="q-samples"></div>
-    <textarea id="q-text" rows="5" spellcheck="false" aria-label="Cypher query"></textarea>
+      <label class="sr" for="q-text">Cypher query</label>
+      <textarea id="q-text" rows="5" spellcheck="false"></textarea>
     <div class="row"><button class="go small" id="q-go">Run query</button><span class="quiet" id="q-meta"></span></div>
     <div id="q-out"></div>
   </section>
@@ -140,6 +145,6 @@
     </details>
   </section>
 </template>
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>

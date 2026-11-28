@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dropnet</title>
+  <meta name="description" content="Investigate FTC unwanted-call reports by number range, follow carrier assignments, and review the evidence in a local Relate graph.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <script src="cytoscape-3.30.2.min.js"></script>
+  <script defer src="cytoscape-3.30.2.min.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#num-in">Skip to number lookup</a>
 <header class="top">
   <div class="brand">
     <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
@@ -17,7 +19,7 @@
       <path d="M7.5 7.5 11 11M18.5 6.5 16.5 11M8 19 11 16.5" class="g-l"/>
     </svg>
     <div>
-      <div class="name">Dropnet</div>
+      <h1 class="name">Dropnet</h1>
       <div class="tag">Investigate unwanted-call reports by number range</div>
     </div>
   </div>
@@ -25,14 +27,14 @@
   <span class="badge" title="FTC Do Not Call consumer complaints">FTC complaint data</span>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button role="tab" data-tab="real" class="active">Real reports (FTC)</button>
-  <button role="tab" data-tab="query">Query the graph</button>
-</nav>
+<div class="tabs" role="tablist" aria-label="Dropnet views">
+  <button type="button" role="tab" id="view-real" aria-controls="tab-real" aria-selected="true" data-tab="real" class="active">Real reports (FTC)</button>
+  <button type="button" role="tab" id="view-query" aria-controls="tab-query" aria-selected="false" tabindex="-1" data-tab="query">Query the graph</button>
+</div>
 
 <main>
   <!-- Real FTC data -->
-  <section id="tab-real" class="tab active">
+  <section id="tab-real" class="tab active" role="tabpanel" aria-labelledby="view-real">
     <p class="lede" id="real-lede" role="status">Loading the graph… The first start can take a few seconds.</p>
     <div class="kpis" id="real-kpis"></div>
     <div class="split2">
@@ -68,14 +70,23 @@
     <div class="panel" id="net-panel" style="margin-bottom:18px;display:none"></div>
     <div class="panel lookup">
       <h2>Check a reported number</h2>
-      <div class="row"><input id="num-in" aria-label="US or Canadian phone number" placeholder="e.g. 833-766-1884" inputmode="tel">
-        <button class="primary" id="num-go">Assess</button></div>
-      <div id="num-out" aria-live="polite"></div>
+      <form class="row" id="num-form">
+        <label class="sr" for="num-in">US or Canadian phone number</label>
+        <input id="num-in" placeholder="e.g. 833-766-1884" inputmode="tel">
+        <button class="primary" id="num-go" type="submit">Assess</button>
+      </form>
+      <p id="num-status" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="num-out"></div>
     </div>
     <div class="camp-layout">
       <aside class="camp-list" id="ftc-list"></aside>
       <div class="camp-main">
         <div class="camp-head" id="ftc-head"></div>
+        <div class="range-links" id="ftc-navigation" aria-label="Return from the range graph" role="group" hidden>
+          <button type="button" id="return-range" hidden>Back to checked range</button>
+          <button type="button" id="return-lookup">Back to number result</button>
+          <span class="muted" role="status"></span>
+        </div>
         <p class="muted small" id="ftc-numbering" hidden></p>
         <div id="ftc-related"></div>
         <div class="graph-wrap"><div id="ftc-graph"></div><div class="legend" id="ftc-legend"></div></div>
@@ -87,19 +98,20 @@
   </section>
 
   <!-- Query -->
-  <section id="tab-query" class="tab">
+  <section id="tab-query" class="tab" role="tabpanel" aria-labelledby="view-query" hidden>
     <div class="panel">
       <h2>Ask the graph in Cypher</h2>
       <p class="muted">Read-only. Queries use the same FTC graph as the configured Relate MCP server.</p>
       <div class="samples" id="q-samples"></div>
+      <label class="sr" for="q-text">Cypher query</label>
       <textarea id="q-text" rows="6" spellcheck="false"></textarea>
       <div class="row"><button class="primary" id="q-go">Run</button><span class="muted" id="q-meta"></span></div>
       <div id="q-out"></div>
     </div>
   </section>
 </main>
-<footer>Dropnet · embedded <b>Relate</b> graph in a single file · <a href="api/ftc/schema" target="_blank">schema</a>
+<footer>Dropnet · embedded <b>Relate</b> graph in a single file · <a href="api/ftc/schema" target="_blank" rel="noopener">Graph schema</a>
   · <a href="https://github.com/relatedb/relate" target="_blank" rel="noopener">Relate on GitHub</a></footer>
-<script src="app.js"></script>
+<script defer src="app.js"></script>
 </body>
 </html>

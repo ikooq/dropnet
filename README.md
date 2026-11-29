@@ -72,10 +72,10 @@ GIL, so the server waits during that first load. The page itself appears at once
 browser demo, on a smaller graph, loads in about 2 seconds.
 
 **What is still open?** Three things, named as next steps rather than results. The holder signal is small once
-matched on earlier complaints and area code, 1.22× (1.14–1.31) after matching, and rests on one month of data. Whether Dropnet
-helps analysts
-decide better was not measured; one blinded reviewer rated 30 ranges. And the effect on legitimate callers is unknown,
-because the FTC data hold none. [Evidence index](docs/EVIDENCE.md)
+matched on earlier complaints and area code, 1.22× (1.14–1.31) after matching, and rests on one month of data. Whether
+Dropnet helps analysts decide better was not measured; one blinded reviewer rated 30 ranges, and a small timed test with
+non-specialists is set up in advance in [docs/study](docs/study/PROTOCOL.md), its result to be added whatever it shows.
+And the effect on legitimate callers is unknown, because the FTC data hold none. [Evidence index](docs/EVIDENCE.md)
 
 **How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
 check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.

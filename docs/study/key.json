@@ -1,0 +1,132 @@
+{
+  "seed": 7,
+  "tasks": [
+    {
+      "id": "T1",
+      "set": "S1",
+      "type": "range",
+      "question": "Is the range (first six digits) of 785-570-0453 flagged? How many different phone numbers from that range were reported in total?",
+      "answer": {
+        "flagged": false,
+        "numbers": 5
+      },
+      "range": "785570",
+      "number": "7855700453"
+    },
+    {
+      "id": "T2",
+      "set": "S1",
+      "type": "holder",
+      "question": "Which company holds the range of 857-477-0061 (its OCN and name)? Name one other flagged range held by the same OCN.",
+      "answer": {
+        "ocn": "892D",
+        "company": "ONVOY, LLC",
+        "other_flagged_ranges": [
+          "339255",
+          "339330",
+          "339777",
+          "508905",
+          "774321",
+          "774347",
+          "774377",
+          "774425",
+          "781661",
+          "857280",
+          "857309",
+          "857336",
+          "857577",
+          "857810",
+          "978288",
+          "978966"
+        ]
+      },
+      "range": "857477",
+      "number": "8574770061"
+    },
+    {
+      "id": "T3",
+      "set": "S1",
+      "type": "timing",
+      "question": "Range 563-777: was it flagged before most of its numbers were first reported?",
+      "answer": {
+        "flagged_before_most": true,
+        "flag_day": "2026-10-19",
+        "share_after_flag": 0.882
+      },
+      "range": "563777"
+    },
+    {
+      "id": "T4",
+      "set": "S2",
+      "type": "range",
+      "question": "Is the range (first six digits) of 209-265-0651 flagged? How many different phone numbers from that range were reported in total?",
+      "answer": {
+        "flagged": false,
+        "numbers": 5
+      },
+      "range": "209265",
+      "number": "2092650651"
+    },
+    {
+      "id": "T5",
+      "set": "S2",
+      "type": "holder",
+      "question": "Which company holds the range of 775-438-0584 (its OCN and name)? Name one other flagged range held by the same OCN.",
+      "answer": {
+        "ocn": "029F",
+        "company": "ONVOY, LLC",
+        "other_flagged_ranges": [
+          "702905",
+          "725257",
+          "725325",
+          "725330",
+          "725334",
+          "725353",
+          "725485",
+          "725696",
+          "725712",
+          "725755",
+          "725800",
+          "725900",
+          "775206",
+          "775227",
+          "775239",
+          "775243",
+          "775305",
+          "775441",
+          "775454",
+          "775630",
+          "775637",
+          "775871"
+        ]
+      },
+      "range": "775438",
+      "number": "7754380584"
+    },
+    {
+      "id": "T6",
+      "set": "S2",
+      "type": "timing",
+      "question": "Range 574-888: was it flagged before most of its numbers were first reported?",
+      "answer": {
+        "flagged_before_most": true,
+        "flag_day": "2026-10-18",
+        "share_after_flag": 0.897
+      },
+      "range": "574888"
+    }
+  ],
+  "answerable_in_demo": {
+    "T1": true,
+    "T2": true,
+    "T3": false,
+    "T4": true,
+    "T5": true,
+    "T6": false
+  },
+  "export": {
+    "complaints": 47504,
+    "ranges": 14509,
+    "holders": 12449
+  }
+}

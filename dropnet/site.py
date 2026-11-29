@@ -1,11 +1,13 @@
 """Export a compact slice of the real FTC graph for the no-install browser demo (docs/ on GitHub Pages, Relate WASM)."""
 from __future__ import annotations
 
+import csv
 import json
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import config, store
-from .ftc import api, campaigns, numbering
+from .ftc import api, campaigns, early_warning, numbering
 from .ftc.date_quality import chronology
 from .store import rows
 from .tools import jsonable
@@ -92,6 +94,25 @@ def export_date_quality(ftc_store: Path | str = config.DATA_DIR / "ftc.rl",
     return {"reports": len(records), "numbers_with_date_issues": len(issues)}
 
 
+def range_flag_evidence(conn, blocks: list[str]) -> dict[str, dict]:
+    """Run the same filing-day replay as the early-warning example, separately for each range."""
+    by_block = defaultdict(list)
+    for r in rows(conn, """
+        MATCH (b:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
+        WHERE b.npa_nxx IN $blocks
+        RETURN n.number AS n, b.npa_nxx AS b, r.day AS d, r.neighbor AS nb
+    """, {"blocks": blocks}):
+        by_block[r["b"]].append((r["n"], r["b"], r["d"], bool(r["nb"])))
+    evidence = {}
+    for block, reports in by_block.items():
+        example = early_warning.example(reports)
+        if example:
+            evidence[block] = {"flag_day": example["flag_day"],
+                               "numbers_first_seen_after_flag": example["numbers_after_flag"],
+                               "all_numbers": example["numbers"]}
+    return evidence
+
+
 def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str = SITE_DATA,
            eval_path: Path | str = config.DATA_DIR / "ftc" / "eval.json", top: int = 200, per_pool: int = 40) -> dict:
     conn = store.open_store(ftc_store, read_only=True)
@@ -109,6 +130,10 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
             """, {"extra": [i for i in extra if i not in exported]}))
         for p in pools:
             p["block"] = p["id"].replace("POOL-", "")
+        flag_evidence = range_flag_evidence(conn, [p["block"] for p in pools if not p["toll_free"]])
+        for p in pools:
+            if p["block"] in flag_evidence:
+                p.update(flag_evidence[p["block"]])
             nums = rows(conn, """
                 MATCH (:FtcCampaign {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
                 WITH n, count(r) AS reps, sum(CASE WHEN r.neighbor THEN 1 ELSE 0 END) AS nb
@@ -139,9 +164,16 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
             MATCH (s)-[:ASSIGNED_TO]->(c:Carrier)-[:PART_OF]->(g:CarrierGroup)
             RETURN s.id AS subblock, b.npa_nxx AS block, c.ocn AS ocn, g.name AS carrier ORDER BY subblock, ocn
         """, {"sub": DEMO_NUMBER[:7]}) if any(p["block"] == sample for p in pools) else []
+        full_assignments = rows(conn, """
+            MATCH (:FtcCampaign {kind: 'pool'})-[:USES_BLOCK]->(b:Block)-[:HELD_BY]->(c:Carrier)
+            RETURN DISTINCT c.ocn AS ocn, b.npa_nxx AS range ORDER BY ocn, range
+        """)
+        flagged_count = Counter(r["ocn"] for r in full_assignments)
+        ocns = sorted({r["ocn"] for r in holders + subblocks})
         data = {"summary": api.summary(conn), "profile": campaigns.spoofing_profile(conn), "states": api.states(conn),
                 "pools": pools, "networks": api.networks(conn),
-                "numbering": {"holders": holders, "subblocks": subblocks},
+                "numbering": {"holders": holders, "subblocks": subblocks,
+                              "flagged_totals_by_ocn": {ocn: flagged_count[ocn] for ocn in ocns}},
                 "eval": json.loads(Path(eval_path).read_text(encoding="utf-8")) if Path(eval_path).exists() else None,
                 "source": "FTC Do Not Call complaint data (US public data)", "caution": campaigns.CAUTION}
         carriers = {"carriers": numbering.carrier_ranking(conn, 15), "caution": numbering.CAUTION}
@@ -153,4 +185,8 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
     out.with_name("carriers.json").write_text(
         json.dumps(carriers, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
     )
+    with out.with_name("flagged-ranges-by-ocn.csv").open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=["ocn", "range"], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(full_assignments)
     return json.loads(out.read_text(encoding="utf-8"))

@@ -208,6 +208,29 @@ async function loadReal() {
 }
 let latestGraphRequest = 0, lookupTrip;
 const fmtRange = (block) => `${block.slice(0, 3)}-${block.slice(3)}`;
+
+async function showFlagDate(target, campaign) {
+  try {
+    const { rows } = await post("api/ftc/cypher", { params: { campaign }, statement: `
+      MATCH (p:FtcCampaign {id: $campaign})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
+      WHERE p.kind = 'pool' AND p.toll_free = false
+      WITH n, min(r.day) AS first_seen, min(CASE WHEN r.neighbor THEN null ELSE r.day END) AS first_eligible
+      RETURN collect(first_seen) AS first_seen, collect(first_eligible) AS first_eligible
+    ` });
+    const [dates] = rows;
+    const flag = dates?.first_eligible.filter(Boolean).sort()[4];
+    if (!flag || !target.isConnected) return;
+    const after = dates.first_seen.filter((day) => day > flag).length;
+    const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    target.textContent = `Flagged on ${day.format(new Date(flag))}; ${carrierCount.format(after)} of ${carrierCount.format(dates.first_seen.length)} numbers were first reported after that day.`;
+    target.hidden = false;
+  } catch {
+    if (!target.isConnected) return;
+    target.textContent = "The flag date could not be loaded.";
+    target.hidden = false;
+  }
+}
+
 function updateReturnControls(id) {
   $("#ftc-navigation").hidden = !lookupTrip;
   const back = $("#return-range");
@@ -230,7 +253,9 @@ async function openFtc(id) {
   $("#ftc-head").innerHTML = `<h2 tabindex="-1">${esc(fmtRange(blk))}-xxxx</h2>
     <span class="badge">${k.numbers} numbers</span><span class="badge">${k.reports.toLocaleString()} reports</span>
     <span class="badge">${k.states} states</span><span class="badge">${esc(k.first_day || "")} → ${esc(k.last_day || "")}</span>
-    <span class="spacer"></span><a class="case-download" href="api/ftc/campaigns/${esc(id)}/export">Download case (.rl)</a>`;
+    <span class="spacer"></span><a class="case-download" href="api/ftc/campaigns/${esc(id)}/export">Download case (.rl)</a>
+    <p id="ftc-flag-date" class="muted" hidden></p>`;
+  if (!k.toll_free) showFlagDate($("#ftc-flag-date"), id);
   const C = { Block: css("--c-cashout"), Number: css("--c-card"), State: css("--c-phone"), Subject: css("--c-persona"),
     Carrier: "#11726a", RateCenter: "#836736", RelatedBlock: "#42679c" };
   // Readability: only the busiest numbers carry a label; state / scam-type labels are short and sit on a backdrop.
@@ -349,9 +374,11 @@ async function assess(number) {
     (a.date_quality?.call_after_filing ? `<div class="caution">Date warning: ${a.date_quality.call_after_filing} complaint(s) report a call date later than the filing date. Source values are unchanged; the cause is unknown.<ul>${a.date_quality.examples.map(x => `<li>Report ${esc(x.report_id)}: filed ${esc(x.filing_date)}, reported call ${esc(x.reported_call_date)}</li>`).join("")}</ul>Showing up to five examples.</div>` : "") +
     (a.date_quality && (a.date_quality.missing || a.date_quality.invalid) ? `<div class="caution">Date check unavailable for ${a.date_quality.missing} missing and ${a.date_quality.invalid} invalid date pair(s).</div>` : "") :
     a.in_pool_range ? `<p>No reports for this number in the loaded window. Its range contains ${a.block_numbers} reported numbers meeting the flagging criteria. This does not establish who called.</p>` : "")
+    + (a.pool_campaign_id && !a.toll_free ? '<p id="num-flag-date" class="muted" hidden></p>' : "")
     + numberingEvidence(a.holder)
     + (a.pool_campaign_id ? `<div class="range-links"><button type="button" data-range-campaign="${esc(a.pool_campaign_id)}">Open range ${esc(fmtRange(a.block))} in graph</button><span class="muted" role="status"></span></div>` : "")
     + `<div class="caution">${esc(a.caution)}</div>`;
+  if ($("#num-flag-date")) showFlagDate($("#num-flag-date"), a.pool_campaign_id);
   status.textContent = `${fmtNum(a.number)}. ${label}. ${a.reports} FTC report${a.reports === 1 ? "" : "s"}.`;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelector(".lookup").scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });

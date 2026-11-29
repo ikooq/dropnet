@@ -159,6 +159,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .camp-card .meta { color: var(--muted); font-size: .82rem; }
 .camp-head { display: flex; gap: 6px 18px; align-items: baseline; flex-wrap: wrap; margin-bottom: 10px; font-size: .9rem; color: var(--muted); }
 .camp-head h3 { margin: 0; font-size: 1.6rem; font-weight: 850; font-variation-settings: var(--wide); color: var(--ink); }
+.camp-head .range-flag-date { flex-basis: 100%; margin: 0; }
 .graph-wrap { position: relative; background: var(--raise); border: 1px solid var(--rule); }
 #ftc-graph { height: 520px; }
 .legend { position: absolute; left: 10px; bottom: 8px; display: flex; gap: 12px; flex-wrap: wrap; font-size: .78rem;

@@ -179,6 +179,40 @@ def placeholders(texts: dict[str, str]) -> list[str]:
             for key, text in texts.items() for ph in PLACEHOLDERS if ph in text]
 
 
+FLAG_QUOTE = re.compile(r'for (\d{3})-(\d{3}), "Flagged on ([A-Z][a-z]{2} \d{1,2}); (\d+) of (\d+) numbers')
+SLICE_QUOTE = re.compile(r"OCN (\w+): (\d+) of ([\d,]+) shown \(the demo holds (\d+) of ([\d,]+) flagged ranges\)")
+
+
+def demo_quotes(texts: dict[str, str], demo: dict) -> list[str]:
+    """Lines quoted from the public demo must say what the demo's data would make it say."""
+    from datetime import date
+    pools = {p["id"][5:]: p for p in demo["pools"]}
+    problems, seen = [], set()
+    for key in LINKED:
+        text = texts[key].replace("\n", " ")
+        for m in FLAG_QUOTE.finditer(text):
+            seen.add(("flag", key))
+            p = pools.get(m[1] + m[2], {})
+            d = date.fromisoformat(p["flag_day"]) if p.get("flag_day") else None
+            want = (f"{d:%b} {d.day}" if d else None, str(p.get("numbers_first_seen_after_flag")),
+                    str(p.get("all_numbers")))
+            if (m[3], m[4], m[5]) != want:
+                problems.append(f"{FILES[key]}: demo flag line for {m[1]}-{m[2]} says {m.groups()[2:]}, the demo "
+                                f"data say {want}")
+        for m in SLICE_QUOTE.finditer(text):
+            seen.add(("slice", key))
+            n = demo["numbering"]
+            want = (str(sum(1 for h in n["holders"] if h["ocn"] == m[1])),
+                    f"{n['flagged_totals_by_ocn'].get(m[1], 0):,}", str(len(demo["pools"])),
+                    f"{demo['summary']['campaigns']['pool']:,}")
+            if m.groups()[1:] != want:
+                problems.append(f"{FILES[key]}: demo holder line for OCN {m[1]} says {m.groups()[1:]}, the demo "
+                                f"data say {want}")
+    problems += [f"docs/devpost.md: missing the demo's {kind} line" for kind in ("flag", "slice")
+                 if (kind, "devpost") not in seen]
+    return problems
+
+
 LINKED = ("README", "EVIDENCE", "devpost")
 TARGET = re.compile(r"\]\(([^)\s]+)\)")          # every markdown link or image target: ](target)
 COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -265,6 +299,7 @@ def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool 
         if demo["eval"].get(part, {}).get("coverage") != ev[part]["coverage"]:
             problems.append(f"docs/data/graph.json: eval.{part}.coverage differs from data/ftc/eval.json")
     problems += cli_vs_browser(ev, demo)
+    problems += demo_quotes(texts, demo)
     # EVIDENCE's holder table, one row per start day and number of leaders
     splits = {(s["split_day"], str(s["top"])): (pct(s["leader_flagged_later"]), pct(s["other_flagged_later"]),
                                                  f"{s['lift']:.1f}") for s in ev.get("carrier_prior_splits", [])}

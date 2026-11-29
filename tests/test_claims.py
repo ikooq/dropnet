@@ -192,3 +192,17 @@ def test_video_badge_is_not_a_link_until_the_video_exists():
         visible = claims.COMMENT.sub("", line)
         assert "Video" in visible and "](" in visible  # the badge image is there
         assert not visible.startswith("[") and visible.count("](") == 1  # ...but it is not wrapped in a link
+
+
+def test_lines_quoted_from_the_demo_match_its_data(tmp_path):
+    root = copy_project(tmp_path)
+    assert claims.check(root) == []
+    devpost = root / "docs/devpost.md"
+    text = devpost.read_text(encoding="utf-8")
+    devpost.write_text(text.replace("47 of 53 numbers", "48 of 53 numbers").replace("7 of 606 shown", "7 of 600 shown"),
+                       encoding="utf-8")
+    problems = claims.check(root)
+    assert any("demo flag line for 771-999 says ('Oct 16', '48', '53')" in p for p in problems)
+    assert any("demo holder line for OCN 965H says ('7', '600', '204', '6,091')" in p for p in problems)
+    devpost.write_text(text.replace("Flagged on Oct 16", "flagged Oct 16"), encoding="utf-8")
+    assert claims.check(root) == ["docs/devpost.md: missing the demo's flag line"]

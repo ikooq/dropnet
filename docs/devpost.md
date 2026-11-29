@@ -28,9 +28,9 @@ Thousands of Americans report unwanted calls to the FTC every day, and each repo
 
 Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Report → Number → Block (six-digit range) → Area code`, plus complaint category and consumer state, and joins every US range to NANPA's numbering records: `Block → HELD_BY → Carrier`, `Block → IN_RATE_CENTER → RateCenter`, `Number → IN_SUBBLOCK → SubBlock → ASSIGNED_TO → Carrier`.
 
-- **Check a number.** The page looks up any reported number in the browser and shows its range as a grid of 10,000 numbers, with the reported ones lit.
+- **Check a number.** The page looks up any reported number in the browser and shows its range as a grid of 10,000 numbers, with the reported ones lit, and for a flagged range the day it was flagged: for 771-999, "Flagged on Oct 16; 47 of 53 numbers were first reported after that day" ([try it](https://ikooq.github.io/dropnet/#n=7719990716)).
 - **Watch a range get flagged.** A timeline shows one range flagged on Oct 19, then 323 numbers nobody had reported yet appearing in it.
-- **See who holds the flagged ranges.** The app ranks carriers by flagged ranges per 100 ranges they hold, opens one carrier's ranges, rate centers and complaint categories, and follows a range through its holder to other flagged ranges. It also tells the holder of a six-digit range apart from the carrier a 1,000-number block inside it was assigned to.
+- **See who holds the flagged ranges.** The app ranks carriers by flagged ranges per 100 ranges they hold, opens one carrier's ranges, rate centers and complaint categories, and follows a range through its holder to other flagged ranges. It also tells the holder of a six-digit range apart from the carrier a 1,000-number block inside it was assigned to. The public demo carries a slice of the graph and says so: "Flagged ranges sharing OCN 965H: 7 of 606 shown (the demo holds 204 of 6,091 flagged ranges)", with the [full list as a CSV](https://github.com/ikooq/dropnet/blob/main/docs/data/flagged-ranges-by-ocn.csv).
 - **Test a rule first.** The what-if writes candidate range rules in a Relate transaction, counts the complaints they match, then rolls back.
 - **Give agents the same context.** An MCP server and a Claude Code hook return a number's evidence with a caution about faked caller IDs before an agent answers.
 
@@ -61,7 +61,7 @@ The price: the geographic rules cover about 28.7 million possible numbers. Dropn
 
 - **One file is the product.** `data/ftc.rl` holds 296,273 reports, 248,930 numbers, 96,126 ranges, and the NANPA numbering assignments. It is compacted with `relate clone --to-snapshot-format parquet`.
 - **Cypher does the detection:** ranges, carriers ranked by the flagged ranges they hold, ranges linked through a shared holder, a network of 15 ranges that hit the same area codes on the same days, and the what-if in a rolled-back transaction.
-- **Every surface Relate offers:** the embedded Python engine, WebAssembly in the browser, Bolt, the HTTP Query API, MCP, full-text and vector indexes with `SEARCH`, and our own command extension, `relate run dropnet-ftc`, which turns raw FTC files into the same 6,091 ranges in 33 seconds.
+- **Every surface Relate offers:** the embedded Python engine, WebAssembly in the browser (in a Web Worker, so the number lookup answers before the graph is built and still works if the graph cannot load), Bolt, the HTTP Query API, MCP, full-text and vector indexes with `SEARCH`, and our own command extension, `relate run dropnet-ftc`, which turns raw FTC files into the same 6,091 ranges in 33 seconds.
 
 ## Challenges
 
@@ -71,7 +71,7 @@ The price: the geographic rules cover about 28.7 million possible numbers. Dropn
 
 ## Limitations
 
-Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. Still open, and next: the holder signal is small once matched (1.22×) and rests on one month of data; the benefit to analysts and the effect on legitimate callers were not measured.
+Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. A 30-minute timed test with 3 to 5 non-specialists, a plain complaint list against Dropnet, is prepared with its hypotheses fixed in advance ([protocol](https://github.com/ikooq/dropnet/blob/main/docs/study/PROTOCOL.md)); its result will be added whatever it shows. Still open, and next: the holder signal is small once matched (1.22×) and rests on one month of data; the benefit to analysts and the effect on legitimate callers were not measured.
 
 ## Built with
 

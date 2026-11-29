@@ -35,8 +35,8 @@ see [prediction/RUNBOOK.md](prediction/RUNBOOK.md).
 
 1. `docs/img/demo.gif`: 15-second walk-through in the public demo (number, its two holders, the range graph, a range
    sharing the holder's OCN, the carrier table)
-2. `docs/img/demo-check.png`: number check with the prefix holder, the 1,000-block assignee and the ranges sharing
-   OCN 965H
+2. `docs/img/demo-check.png`: number check with the flag date, the prefix holder, the 1,000-block assignee and the
+   ranges sharing OCN 965H ("7 of 606 shown")
 3. `docs/img/app-graph.png`: a range linked to other flagged ranges through its holder
 4. `docs/img/holders.png`: who holds flagged ranges
 5. `docs/img/demo-early.png`: the 365-826 timeline

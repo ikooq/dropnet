@@ -201,6 +201,28 @@ def cmd_vault(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fcc_matched(a: argparse.Namespace) -> int:
+    """Adds `fcc_crosscheck_matched` to data/ftc/eval.json; the original `fcc_crosscheck` is left as it is."""
+    import json
+    from . import config, store
+    from .ftc import build, crosscheck
+    fcc_files = sorted((config.DATA_DIR / "fcc").glob("*.json.gz"))
+    if not fcc_files:
+        print("No FCC complaint files in data/fcc.")
+        return 1
+    fcc = crosscheck.fcc_blocks([r for p in fcc_files for r in crosscheck.read_fcc(p)])
+    conn = store.open_store(build.FTC_STORE, read_only=True)
+    try:
+        result = crosscheck.crosscheck_matched(conn, fcc)
+    finally:
+        conn.close()
+    ev = json.loads(build.EVAL_JSON.read_text(encoding="utf-8"))
+    ev["fcc_crosscheck_matched"] = result
+    build.EVAL_JSON.write_text(json.dumps(ev, indent=2), encoding="utf-8")
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_carrier(a: argparse.Namespace) -> int:
     from . import config, store
     from .ftc import build, carrier, crosscheck
@@ -311,6 +333,9 @@ def register(sub) -> None:
     fe = sub.add_parser("ftc-eval", help="temporal hold-out: blocklist vs Dropnet pool rules on real reports")
     fe.add_argument("--split", help="first test day, YYYY-MM-DD (default: 70%% of the days)")
     fe.set_defaults(fn=cmd_ftc_eval)
+    fm = sub.add_parser("ftc-fcc-matched",
+                        help="FCC cross-check against unflagged ranges with the same complaint counts and area code")
+    fm.set_defaults(fn=cmd_fcc_matched)
     cc = sub.add_parser("check-claims", help="check the numbers in README, EVIDENCE, devpost and the diagram")
     cc.add_argument("--graph", action="store_true", help="also recount reports in data/ftc.rl")
     cc.add_argument("--submission", action="store_true", help="also fail on placeholders such as the video link")

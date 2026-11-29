@@ -64,6 +64,10 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     # FCC
     ("FCC", r"\b(\d+) of (?:the )?(\d+) (?:largest|top) ranges", ("fcc_confirmed", "fcc_checked"),
      ("EVIDENCE", "diagram")),
+    # the same check against unflagged ranges with the same complaint and number counts (fcc_crosscheck_matched)
+    ("FCC matched", r"(\d+\.\d\d)× as often \((\d+\.\d\d)–(\d+\.\d\d); ([\d,]+) of ([\d,]+) flagged ranges",
+     ("fcc_m", "fcc_m_lo", "fcc_m_hi", "fcc_m_compared", "fcc_m_flagged"), ("EVIDENCE", "devpost")),
+    ("FCC matched (diagram)", r"top ranges; matched (\d+\.\d\d)×", ("fcc_m",), ("diagram",)),
 ]
 
 
@@ -87,7 +91,17 @@ def expected(ev: dict) -> dict[str, str]:
         "fcc_confirmed": str(ev["fcc_crosscheck"]["pools_confirmed"]),
         "fcc_checked": str(ev["fcc_crosscheck"]["pools_checked"]),
         **adjusted_values(ev),
+        **fcc_matched_values(ev),
     }
+
+
+def fcc_matched_values(ev: dict) -> dict[str, str]:
+    m = ev.get("fcc_crosscheck_matched")
+    if not m:
+        return {}
+    return {"fcc_m": f"{m['matched_ratio']:.2f}", "fcc_m_lo": f"{m['matched_ratio_ci95'][0]:.2f}",
+            "fcc_m_hi": f"{m['matched_ratio_ci95'][1]:.2f}", "fcc_m_compared": f"{m['flagged_compared']:,}",
+            "fcc_m_flagged": f"{m['flagged_ranges']:,}"}
 
 
 def adjusted_values(ev: dict) -> dict[str, str]:

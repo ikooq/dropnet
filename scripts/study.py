@@ -339,6 +339,11 @@ def score(results: Path, key: dict, reps: int = 2000, seed: int = 0) -> dict:
             "answers_marked": marked}
 
 
+def _points(ci) -> str:
+    """An accuracy-difference interval in percentage points, like the point value next to it."""
+    return "n/a" if not ci else f"[{ci[0] * 100:+.0f}, {ci[1] * 100:+.0f}] points"
+
+
 def report(result: dict) -> str:
     p = result["by_condition"]
 
@@ -354,7 +359,7 @@ def report(result: dict) -> str:
              f"{p['B']['mean_confidence'] and round(p['B']['mean_confidence'], 1)} |", ""]
     d, r = p["accuracy_difference_B_minus_A"], p["time_ratio_B_over_A"]
     lines += [f"Accuracy difference B - A: {'n/a' if d is None else f'{d * 100:+.0f} points'}, 95% interval "
-              f"{result['accuracy_difference_ci95']} (bootstrap over participants).",
+              f"{_points(result['accuracy_difference_ci95'])} (bootstrap over participants).",
               f"Median time B / A: {'n/a' if r is None else f'{r:.2f}'}, 95% interval {result['time_ratio_ci95']}.", "",
               "With this few participants the intervals are wide; read them before the point values. The result is "
               "published whatever it shows.", ""]

@@ -206,3 +206,13 @@ def test_lines_quoted_from_the_demo_match_its_data(tmp_path):
     assert any("demo holder line for OCN 965H says ('7', '600', '204', '6,091')" in p for p in problems)
     devpost.write_text(text.replace("Flagged on Oct 16", "flagged Oct 16"), encoding="utf-8")
     assert claims.check(root) == ["docs/devpost.md: missing the demo's flag line"]
+
+
+def test_a_new_matched_fcc_result_flags_every_stale_text(tmp_path):
+    root = copy_project(tmp_path)
+    ev_path = root / "data" / "ftc" / "eval.json"
+    ev = json.loads(ev_path.read_text(encoding="utf-8"))
+    ev["fcc_crosscheck_matched"]["matched_ratio"] = 1.21
+    ev_path.write_text(json.dumps(ev), encoding="utf-8")
+    stale = {p.split(":")[0] for p in claims.check(root) if "data says 1.21" in p}
+    assert stale == {"docs/EVIDENCE.md", "docs/devpost.md", "docs/img/architecture.svg"}

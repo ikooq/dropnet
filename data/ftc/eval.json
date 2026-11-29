@@ -1502,5 +1502,24 @@
         "bootstrap_reps": 200
       }
     ]
+  },
+  "fcc_crosscheck_matched": {
+    "flagged_ranges": 6091,
+    "flagged_compared": 4110,
+    "unflagged_compared": 4871,
+    "flagged_left_out": 1981,
+    "strata": 533,
+    "flagged_fcc_share": 0.293,
+    "unflagged_fcc_share": 0.167,
+    "matched_ratio": 1.54,
+    "matched_ratio_ci95": [
+      1.43,
+      1.67
+    ],
+    "bootstrap_reps": 200,
+    "top_checked": 50,
+    "top_with_a_match": 0,
+    "busiest_unflagged_reports": 143,
+    "quietest_top_reports": 207
   }
 }

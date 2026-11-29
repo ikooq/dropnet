@@ -15,7 +15,7 @@ repository root after `pip install -e .`.
 | Pre-registered forward test: lists frozen 2026-11-23, checked on files published after 2026-11-19, scored on 2026-12-08 ([runbook](prediction/RUNBOOK.md)) | `docs/prediction/` (`manifest.json`, hashes) | `python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze` |
 | 27 of 27 start days, lift ≥ 2.6×; bootstrap intervals; threshold sweep; ablations | `data/ftc/eval.json` (`robustness`) | `python -m dropnet ftc-robustness` |
 | Random-range control: 20.3% vs 4.4% | `data/ftc/eval.json` (`controls`) | `evaluate.controls(conn, "2026-11-02")` in `dropnet/ftc/evaluate.py` |
-| FCC cross-check: 49 of 50 largest ranges vs 9% random | `data/ftc/eval.json` (`fcc_crosscheck`), `data/fcc/` | `crosscheck.crosscheck(...)` in `dropnet/ftc/crosscheck.py` |
+| FCC cross-check: 49 of 50 largest ranges vs 9% random; against unflagged ranges with the same complaint and number counts in the same area code, 1.54× as often (1.43–1.67; 4,110 of 6,091 flagged ranges have such a twin) | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
 | Hybrid search: 0.78 vs 0.29 precision at 10 on 14 descriptions | `data/ftc/search_eval.json` | `dropnet/ftc/semantic.py` (`evaluate`), needs `pip install -e .[semantic]` |
 | Range holders: flagged ranges per 100 ranges held, e.g. 21.2 for one carrier vs 1.0 for Verizon Wireless | `data/ftc/eval.json` (`carriers`) | `python -m dropnet ftc-numbering --eval-only` |
 | Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaints and area code | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
@@ -40,6 +40,21 @@ Both range methods start with the same repeat-number rules and add exactly 2,872
 | Repeat numbers + naive geographic prefixes | 15,043 | 14.52% | 28,730,239 | 523.6 |
 
 The prefix budgets are equal. The exact address-space capacities differ by 152 numbers because a repeat number already inside a selected prefix is counted once. The denominator is possible numbers covered by rules. Multiple complaints about one number can each count as a match. These figures measure complaint coverage, with no estimate of legitimate-call traffic or of verified fraud. The naive rule matched slightly more complaints on this hold-out, so Dropnet's ranking is not better at finding complaints: the gain over repeat numbers comes from watching prefixes at all. The comparison supports investigating prefixes and leaves the value of the area-code filter for analyst triage open. What Dropnet adds beyond the ranking is the graph around each prefix: the complaints that flagged it, its NANPA holder and 1,000-block assignee, and the other flagged prefixes that share that holder.
+
+## FCC cross-check with a fair control
+
+The FCC takes its own consumer complaints, separately from the FTC. 49 of the 50 largest flagged ranges also appear in
+FCC complaints with a caller ID in the range, against 9% of random reported ranges. Random ranges are a weak control:
+the 50 largest flagged ranges had 207 or more FTC complaints each, and no unflagged range had more than
+143, so busier ranges would be expected to reach the FCC more often whatever Dropnet's rule says. Those 50
+ranges have no fair twin (0 of 50 could be matched).
+
+So each flagged range is compared only with unflagged ranges in the same stratum: the same bin of FTC complaints
+(1, 2, 3-4, 5-9, 10-19, 20-49, 50-99, 100+), the same bin of distinct reported numbers (1, 2, 3-4, 5-9, 10-19, 20+),
+and the same area code, or the same state where the area code has no match. Across 533 strata, 29.3% of the
+flagged ranges and 16.7% of their unflagged twins appear in FCC complaints: flagged ranges reach the FCC
+1.54× as often (1.43–1.67; 4,110 of 6,091 flagged ranges have such a twin) (Mantel-Haenszel risk ratio, 95% interval from resampling ranges within each stratum).
+The 1,981 flagged ranges without a twin, mostly the busiest ones, are left out of this comparison.
 
 ## Who holds flagged ranges
 

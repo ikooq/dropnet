@@ -683,7 +683,7 @@ async function check(raw, example = false) {
   if (request !== latestLookup) return;
   const focus = +n.slice(6), { rows, blockInfo: block } = L;
   const hit = rows.find(([suffix]) => suffix === focus)?.[1];
-  drawGrid(rows, range, example ? -1 : focus, true);
+  drawGrid(rows, range, example ? -1 : focus, !example);
   caption(L, range);
   if (example) return;
   let cls = "", title, explanation;

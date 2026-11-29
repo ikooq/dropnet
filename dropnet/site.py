@@ -32,6 +32,7 @@ def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path 
     """Every reported number and every pool block, as a compact text file the browser demo fetches on demand.
 
     Same verdict rule as campaigns.assess_number:  B <block> <numbers> <reports>  |  <number> <reports> <s|p|r|1>
+    The comment header lists exceptions where a p/r verdict has no report eligible for range flagging.
     """
     conn = store.open_store(ftc_store, read_only=True)
     try:
@@ -46,6 +47,7 @@ def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path 
     lines = [f"# dropnet lookup v1 {span['a']} {span['b']} — FTC Do Not Call reports (US public data)"]
     lines += [f"B {b} {p['numbers']} {p['reports']}" for b, p in sorted(pools.items())]
     counts = {}
+    ineligible = []
     for x in sorted(nums, key=lambda x: x["n"]):
         if x["c"] <= 2 and x["nb"] == x["c"]:
             v = "likely_spoofed"
@@ -56,7 +58,11 @@ def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path 
         else:
             v = "single"
         counts[v] = counts.get(v, 0) + 1
+        if v in {"pool", "repeat"} and x["nb"] == x["c"]:
+            ineligible.append(x["n"])
         lines.append(f"{x['n']} {x['c']} {CODES[v]}")
+    if ineligible:
+        lines[0] += " | ineligible: " + " ".join(ineligible)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

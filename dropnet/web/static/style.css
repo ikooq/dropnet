@@ -137,6 +137,11 @@ table.grid { width: 100%; border-collapse: collapse; background: var(--panel); b
 .lookup-assignments dt { color: var(--muted); font-size: 12px; }
 .lookup-assignments dd { margin: 3px 0 0; }
 .range-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.review-decision { max-width: 640px; margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.review-decision h2, .review-decision h3 { margin: 0 0 8px; }
+.review-decision ul { padding-inline-start: 1.25rem; }
+.review-decision li + li { margin-top: 4px; }
+.review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .err { color: var(--c-cashout); font-family: var(--mono); white-space: pre-wrap; }
 .lede { font-size: 17px; max-width: 900px; margin: 4px 0 14px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }

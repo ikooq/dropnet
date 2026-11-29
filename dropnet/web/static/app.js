@@ -321,9 +321,9 @@ async function followRange(event) {
         lookupTrip = { range: button.dataset.rangeCampaign, trigger: button };
         updateReturnControls(lookupTrip.range);
       }
-      const heading = $("#ftc-head h2");
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView({ block: "start" });
+      const target = (button.hasAttribute("data-review-related") && $("#ftc-related button")) || $("#ftc-head h2");
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
     }
     status.textContent = "";
   } catch {
@@ -343,6 +343,56 @@ function numberingEvidence(holder) {
       <dd>${assignee ? `<strong>${esc(assignee.name)}</strong> (OCN ${esc(assignee.ocn)})` : "No assignment in the loaded NANPA data."}</dd>
     </div>
   </dl><p class="muted small">${esc(holder.caution)}</p>`;
+}
+
+const MIN_FLAG_NUMBERS = 5;
+
+function reviewDecision(assessment) {
+  const { pool_campaign_id: campaign, block_numbers: qualifying, reports, holder } = assessment;
+  const threshold = `${carrierCount.format(qualifying)} distinct numbers had complaints where the caller and consumer area codes differ. The threshold is ${MIN_FLAG_NUMBERS}.`;
+  const prefix = holder?.prefix_holder;
+  const campaignAttr = `data-range-campaign="${esc(campaign)}"`;
+  return `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
+    <h2 id="review-title">${campaign ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
+    ${campaign ? `<ul data-review-facts>
+      <li>${threshold}</li>
+      <li data-review-reports hidden></li>
+      <li>FTC complaints for the checked number: ${carrierCount.format(reports)}.</li>
+      ${prefix ? `<li data-review-holder>${carrierCount.format(prefix.flagged_ranges_held)} flagged ranges held by this carrier group.</li>` : ""}
+    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short.</p>`}
+    <h3>Next steps</h3>
+    <div class="review-actions">
+      ${campaign ? `<button type="button" ${campaignAttr}>Open range ${esc(fmtRange(assessment.block))} in graph</button>
+      ${prefix && prefix.flagged_ranges_held > 1 ? `<button type="button" ${campaignAttr} data-review-related>Look at the holder’s other ranges</button>` : ""}
+      <span class="muted" role="status"></span>` : ""}
+      <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">Report the call to the FTC</a>
+    </div>
+    <div class="caution">${esc(assessment.caution)}</div>
+  </section>`;
+}
+
+async function showReviewEvidence(panel, campaign) {
+  try {
+    const { rows: [evidence] } = await post("api/ftc/cypher", { params: { campaign }, statement: `
+      MATCH (p:FtcCampaign {id: $campaign})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(:Number)<-[:FROM_NUMBER]-(r:Report)
+      WITH p, b, count(r) AS all_reports
+      OPTIONAL MATCH (b)-[:HELD_BY]->(c:Carrier)
+      OPTIONAL MATCH (c)<-[:HELD_BY]-(other:Block)<-[:USES_BLOCK]-(:FtcCampaign {kind: 'pool'})
+      RETURN p.reports AS flag_reports, all_reports, c.ocn AS ocn, count(DISTINCT other) AS flagged_ranges
+    ` });
+    if (!panel.isConnected || !evidence) return;
+    const reports = panel.querySelector("[data-review-reports]");
+    reports.textContent = `${carrierCount.format(evidence.flag_reports)} of ${carrierCount.format(evidence.all_reports)} reports were used for flagging.`;
+    reports.hidden = false;
+    const holder = panel.querySelector("[data-review-holder]");
+    if (holder && evidence.ocn) {
+      holder.textContent = `${carrierCount.format(evidence.flagged_ranges)} flagged ranges share this prefix holder's OCN ${evidence.ocn}.`;
+    }
+    const related = panel.querySelector("[data-review-related]");
+    if (related) related.hidden = evidence.flagged_ranges <= 1;
+  } catch {
+    // The number assessment remains available if the supplementary range query fails.
+  }
 }
 
 let latestAssessment = 0;
@@ -376,9 +426,9 @@ async function assess(number) {
     a.in_pool_range ? `<p>No reports for this number in the loaded window. Its range contains ${a.block_numbers} reported numbers meeting the flagging criteria. This does not establish who called.</p>` : "")
     + (a.pool_campaign_id && !a.toll_free ? '<p id="num-flag-date" class="muted" hidden></p>' : "")
     + numberingEvidence(a.holder)
-    + (a.pool_campaign_id ? `<div class="range-links"><button type="button" data-range-campaign="${esc(a.pool_campaign_id)}">Open range ${esc(fmtRange(a.block))} in graph</button><span class="muted" role="status"></span></div>` : "")
-    + `<div class="caution">${esc(a.caution)}</div>`;
+    + reviewDecision(a);
   if ($("#num-flag-date")) showFlagDate($("#num-flag-date"), a.pool_campaign_id);
+  if (a.pool_campaign_id) showReviewEvidence($("#review-decision"), a.pool_campaign_id);
   status.textContent = `${fmtNum(a.number)}. ${label}. ${a.reports} FTC report${a.reports === 1 ? "" : "s"}.`;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelector(".lookup").scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });

@@ -1,4 +1,5 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
+// Check review facts against the demo snapshot: node tests/demo_browser.cjs review <url> chromium
 // Run failure cases against the local docs server: node tests/demo_browser.cjs failures <url> chromium
 const assert = require("node:assert/strict");
 const playwright = require("playwright");
@@ -9,9 +10,14 @@ const sameOriginOnly = process.env.DROPNET_SAME_ORIGIN === "1";
 const timeout = 25_000;
 const fullPath = ["lookup", "holders", "range", "hop", "back", "carriers", "early", "forward test", "Cypher"];
 
+async function enterNumber(page, number) {
+  const input = page.locator("#num-in");
+  await input.fill(number);
+  await input.press("Enter");
+}
+
 async function checkNumber(page) {
-  await page.locator("#num-in").fill("771-999-0716");
-  await page.locator("#num-in").press("Enter");
+  await enterNumber(page, "771-999-0716");
   await page.locator("#num-status").getByText(/771-999-0716.*3 FTC reports/).waitFor();
 }
 
@@ -59,6 +65,68 @@ async function checkPath(page, steps) {
   await page.locator("#q-out td").getByText("204", { exact: true }).waitFor();
   steps.push("Cypher");
   assert.deepEqual(steps, fullPath);
+}
+
+async function tabTo(page, locator) {
+  for (let i = 0; i < 16; i++) {
+    if (await locator.evaluate((node) => node === document.activeElement)) {
+      assert.notEqual(await locator.evaluate((node) => getComputedStyle(node).outlineStyle), "none");
+      return;
+    }
+    await page.keyboard.press("Tab");
+  }
+  assert.fail("Could not reach the review action by keyboard");
+}
+
+async function checkReview(page, context, steps) {
+  const response = await context.request.get(new URL("data/graph.json", url).href);
+  assert(response.ok());
+  const graph = await response.json();
+  const panel = page.locator("#review-decision");
+  const facts = panel.locator("[data-review-facts] li:visible");
+  const labels = { DEBT: "Debt relief", OTHER: "Other", IMPOSTER_GOV: "Impersonation", NONE: "No subject", DROPPED: "Dropped call" };
+  const cases = ["563-777-3676", "574-888-2574", "857-477-0061", "771-999-0716"];
+  for (const number of cases) {
+    const prefix = number.replaceAll("-", "").slice(0, 6);
+    const range = graph.pools.find((entry) => entry.block === prefix);
+    const assignment = graph.numbering.holders.find((entry) => entry.block === prefix);
+    await enterNumber(page, number);
+    await panel.getByRole("heading", { name: "Why this range is worth a manual review" }).waitFor();
+    await facts.getByText(`${range.numbers} distinct numbers`, { exact: false }).waitFor();
+    await facts.getByText(`${range.reports} of ${range.all_reports} reports were used for flagging.`, { exact: true }).waitFor();
+    await facts.getByText(`${graph.numbering.flagged_totals_by_ocn[assignment.ocn]} flagged ranges share this prefix holder's OCN ${assignment.ocn}.`, { exact: true }).waitFor();
+    const categories = range.subjects.map((code) => labels[code]).join(", ");
+    await facts.getByText(`Leading complaint categories (${range.subjects.length}): ${categories}.`, { exact: true }).waitFor();
+    await panel.getByText(/FTC reports are unverified complaints/).waitFor();
+    assert.equal(await facts.count(), 4);
+    assert.doesNotMatch(await panel.innerText(), /\b(block|fraud|scam|scammer)\b/i);
+    assert.doesNotMatch(await panel.innerText(), /Flagged on|first reported after/);
+    const timing = await page.locator("#lookup-flag-date").innerText();
+    const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(range.flag_day));
+    assert.equal(timing, `Flagged on ${date}; ${range.numbers_first_seen_after_flag} of ${range.all_numbers} numbers were first reported after that day.`);
+    steps.push(prefix);
+  }
+  if (process.env.DROPNET_REVIEW_SCREENSHOTS) {
+    const file = require("node:path").join(process.env.DROPNET_REVIEW_SCREENSHOTS, `review-${page.viewportSize().width}.png`);
+    await panel.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: file, scale: "css" });
+  }
+  const open = openRange(page);
+  await tabTo(page, open);
+  await page.keyboard.press("Tab");
+  const other = panel.getByRole("button", { name: "Look at the holder’s other ranges" });
+  assert(await other.evaluate((node) => node === document.activeElement));
+  await page.keyboard.press("Enter");
+  assert(await page.locator("#lookup-numbering [data-related-ranges] button").first().evaluate((node) => node === document.activeElement));
+  await tabTo(page, open);
+  await page.keyboard.press("Enter");
+  await graphHeading(page, "771-999").waitFor();
+  steps.push("keyboard");
+  await enterNumber(page, "785-570-0453");
+  await panel.getByRole("heading", { name: "Not enough for a review" }).waitFor();
+  await panel.getByText(/3 distinct numbers.*threshold is 5.*2 short/).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /\b(block|fraud|scam|scammer)\b/i);
+  steps.push("785570");
 }
 
 const wasmModule = /\/vendor\/relate-wasm-1\.0\.1\/relate\.js(?:\?|$)/;
@@ -180,6 +248,7 @@ async function run(browser, engine, profile, injected) {
       releaseWorker();
     }
     if (injected) await checkFailure(page, context, injected, requests);
+    else if (mode === "review") await checkReview(page, context, steps);
     else await checkPath(page, steps);
     assert.deepEqual(pageErrors, []);
     if (!injected) assert.deepEqual(console, []);
@@ -197,11 +266,11 @@ async function run(browser, engine, profile, injected) {
 }
 
 async function main() {
-  assert(["path", "failures"].includes(mode) && url, "Pass path|failures, a demo URL, and optional engine names.");
+  assert(["path", "review", "failures"].includes(mode) && url, "Pass path|review|failures, a demo URL, and optional engine names.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {
-      const cases = mode === "path" ? { desktop: null, mobile: null } : failures;
+      const cases = mode === "failures" ? failures : { desktop: null, mobile: null };
       for (const [profile, injected] of Object.entries(cases)) {
         const result = await run(browser, engine, injected ? "desktop" : profile, injected);
         process.stdout.write(JSON.stringify({ ...result, ...(injected ? { scenario: profile } : {}) }) + "\n");

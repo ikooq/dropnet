@@ -74,6 +74,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .go.small { padding: 9px 18px; font-size: .95rem; border-radius: 3px; }
 #num-out { margin-top: 22px; max-width: 560px; min-height: 9rem; }
 #num-out p { margin: 0 0 .6rem; }
+.review-decision { margin: 1rem 0; padding: 16px; border: 1px solid var(--rule); border-radius: 4px; background: var(--raise); }
+.review-decision h3 { font-size: 1rem; margin: .75rem 0 .4rem; }
+.review-decision ul { margin: .6rem 0; padding-inline-start: 1.25rem; }
+.review-decision li + li { margin-top: .3rem; }
+.review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; margin-bottom: .7rem; }
+.review-actions button:not(.go) { padding: 7px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
 .verdict { font-size: 1.45rem; font-weight: 800; line-height: 1.2; font-variation-settings: var(--wide); margin-bottom: .5rem !important; }
 .verdict.pool { color: var(--signal); }
 .verdict.likely_spoofed { color: var(--clear); }

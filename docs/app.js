@@ -14,7 +14,8 @@ const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == nu
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 20;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 21;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const MIN_FLAG_NUMBERS = 5;
 const GRAPH_UNAVAILABLE = "The graph could not load; the number check still works.";
 const GRAPH_BROWSER = "The graph needs a newer browser; the number check still works.";
 const VIEWER_UNAVAILABLE = "The graph drawing could not load; the number check still works. You can still open related ranges below.";
@@ -42,6 +43,15 @@ function scrollToSection(id) {
   if (location.hash === `#${id}` && section && !section.hidden) section.scrollIntoView();
 }
 
+function whenNear(element, show) {
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    show();
+  }, { rootMargin: "240px" });
+  observer.observe(element);
+}
+
 function showGraphFailure(message) {
   $("#engine").textContent = message;
   $("#graph-status").textContent = message;
@@ -53,7 +63,7 @@ function startGraph() {
   let moduleOptionRead = false;
   let worker;
   try {
-    worker = new Worker(new URL("graph-worker.js?v=4", import.meta.url), {
+    worker = new Worker(new URL("graph-worker.js?v=5", import.meta.url), {
       get type() { moduleOptionRead = true; return "module"; },
     });
   } catch (error) {
@@ -78,7 +88,13 @@ function startGraph() {
       data = reply.metadata;
       renderLookupFlagDate();
       renderStatic();
-      renderEarly();
+      if (data.eval?.early_warning?.example) {
+        if (location.hash === "#early") renderEarly();
+        else {
+          $("#early").hidden = false;
+          whenNear($("#early"), renderEarly);
+        }
+      }
       scrollToSection("early");
       scrollToSection("prereg");
       return;
@@ -205,7 +221,10 @@ function renderEarly() {
   $("#early-show").onclick = () => { check(ex.block + "0000", true); $(".hero").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); };
 }
 let earlyResize;
-addEventListener("resize", () => { clearTimeout(earlyResize); earlyResize = setTimeout(() => data && renderEarly(), 200); });
+addEventListener("resize", () => {
+  clearTimeout(earlyResize);
+  if ($("#early-svg").hasChildNodes()) earlyResize = setTimeout(renderEarly, 200);
+});
 
 // the pre-registered forward test: frozen lists, fixed test set and pass marks; result shown once it exists
 let predRanges;
@@ -256,7 +275,7 @@ OPTIONAL MATCH (b)<-[:PART_OF]-(s:SubBlock {id: $subblock})
   -[:ASSIGNED_TO]->(a:Carrier)-[:PART_OF]->(ag:CarrierGroup)
 OPTIONAL MATCH (c)<-[:HELD_BY]-(other:Block)<-[:USES_BLOCK]-(p:Pool)
 WHERE other.npa_nxx <> $block
-RETURN pool.id AS pool, g.name AS holder, c.ocn AS ocn,
+RETURN pool.id AS pool, pool.subjects AS subjects, g.name AS holder, c.ocn AS ocn,
        ag.name AS assignee, a.ocn AS assignee_ocn,
        other.npa_nxx AS related_block, p.id AS related_pool
 ORDER BY p.reports DESC, related_block`;
@@ -277,12 +296,6 @@ function renderNumbering(target, block, matches, subblock = "") {
   assignee.hidden = !subblock;
   if (subblock) assignee.innerHTML = `<b>1,000-number block assignee · ${prefixOf(block)}-${subblock.slice(-1)}xxx</b><br>
     ${row.assignee ? `${esc(row.assignee)} (OCN ${esc(row.assignee_ocn)})` : "Assignment unavailable in this demo slice."}`;
-  const open = panel.querySelector("[data-open-range]");
-  if (subblock) {
-    open.parentElement.hidden = false;
-    open.textContent = `Open range ${prefixOf(block)} in graph`;
-    open.addEventListener("click", () => openFromLookup(row.pool, row.pool, open));
-  }
   const peers = matches.filter((x) => x.related_pool);
   const related = panel.querySelector("[data-related-ranges]");
   if (row.ocn) {
@@ -306,6 +319,7 @@ function renderNumbering(target, block, matches, subblock = "") {
   }
   panel.querySelector("code").textContent = NUMBERING_QUERY;
   target.append(panel);
+  if (subblock) addReviewContext(block, row, target.querySelector("[data-related-ranges] button, [data-full-ocn-list][href]"));
 }
 
 function flagDateText(evidence) {
@@ -356,13 +370,7 @@ async function renderList() {
   $("#list").innerHTML = pools.map((c) => `<li><button class="camp-card" data-id="${esc(c.id)}"><div class="id">${esc(rangeOf(c.id.replace("POOL-", "")))}</div>
     <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
   $("#list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openPool(b.dataset.id)));
-  if (!pools.length || latestGraphRequest) return;
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    observer.disconnect();
-    if (!latestGraphRequest) openPool(pools[0].id);
-  }, { rootMargin: "240px" });
-  observer.observe($(".pools"));
+  if (pools.length && !latestGraphRequest) openPool(pools[0].id);
 }
 
 async function openPool(id, focus = false) {
@@ -474,9 +482,11 @@ async function fetchLookup(file) {
   const response = await fetch(`data/${file}?v=${DATA_V}`);
   if (!response.ok) throw new Error(`Lookup request failed: ${response.status}`);
   const text = await response.text();
-  const header = text.match(/^# dropnet lookup v1 (\d{4}-\d{2}-\d{2}) (\d{4}-\d{2}-\d{2}) /);
+  const line = text.slice(0, text.indexOf("\n"));
+  const header = line.match(/^# dropnet lookup v1 (\d{4}-\d{2}-\d{2}) (\d{4}-\d{2}-\d{2}) /);
   if (!header) throw new Error("Lookup data is empty or invalid");
-  return { text, first: header[1], last: header[2] };
+  const ineligible = new Set(line.match(/ \| ineligible: ([\d ]+)/)?.[1].split(" ") ?? []);
+  return { text, first: header[1], last: header[2], ineligible };
 }
 
 async function loadLookup(block) {
@@ -488,7 +498,7 @@ async function loadLookup(block) {
   // Decode only the selected prefix rather than constructing 250,000 records on the UI thread.
   const flag = source.text.match(new RegExp(`^B ${block} (\\d+) (\\d+)\\r?$`, "m"));
   const rows = Array.from(source.text.matchAll(new RegExp(`^${block}(\\d{4}) (\\d+) ([spr1])\\r?$`, "gm")),
-    ([, suffix, reports, code]) => [+suffix, { reports: +reports, code }]);
+    ([, suffix, reports, code]) => [+suffix, { reports: +reports, code, eligible: code !== "s" && !source.ineligible.has(block + suffix) }]);
   return { rows, blockInfo: flag ? { numbers: +flag[1], reports: +flag[2] } : null,
     first: source.first, last: source.last, span: `${day(source.first)} and ${day(source.last, true)}` };
 }
@@ -564,6 +574,57 @@ const VERDICT = {
 let latestLookup = 0;
 const resultFragment = (number) => `#n=${number}`;
 const sharedNumber = () => /^#n=([2-9]\d{9})$/.exec(location.hash)?.[1];
+
+function renderReviewDecision(output, lookup, hit) {
+  const { rows, blockInfo } = lookup;
+  const qualifying = blockInfo?.numbers ?? rows.filter(([, report]) => report.eligible).length;
+  const threshold = `${fmt(qualifying)} distinct numbers had complaints where the caller and consumer area codes differ. The threshold is ${MIN_FLAG_NUMBERS}.`;
+  output.insertAdjacentHTML("beforeend", `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
+    <h2 id="review-title">${blockInfo ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
+    ${blockInfo ? `<ul data-review-facts>
+      <li>${threshold}</li>
+      <li>${fmt(blockInfo.reports)} of ${fmt(totalReports(rows))} reports were used for flagging.</li>
+      <li data-review-context>FTC complaints for the checked number: ${fmt(hit?.reports)}.</li>
+      <li data-review-categories hidden></li>
+    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short.</p>`}
+    <h3>Next steps</h3>
+    <div class="review-actions">
+      ${blockInfo ? '<a data-review-full href="https://github.com/ikooq/dropnet#run-locally">Inspect this range in the full app</a>' : ""}
+      <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">Report the call to the FTC</a>
+    </div>
+  </section>`);
+  $("#review-decision").append($("#lookup-caution").content.cloneNode(true));
+}
+
+function addReviewContext(range, assignment, peer) {
+  const review = $("#review-decision");
+  const totals = data.flaggedTotalsByOcn[assignment.ocn];
+  if (totals != null) {
+    review.querySelector("[data-review-context]").textContent =
+      `${fmt(totals)} flagged ranges share this prefix holder's OCN ${assignment.ocn}.`;
+  }
+  const categories = (assignment.subjects || []).map((code) => LABEL[code]).filter(Boolean);
+  if (categories.length) {
+    const fact = review.querySelector("[data-review-categories]");
+    fact.textContent = `Leading complaint categories (${fmt(categories.length)}): ${categories.join(", ")}.`;
+    fact.hidden = false;
+  }
+  const actions = review.querySelector(".review-actions");
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "go small";
+  open.textContent = `Open range ${prefixOf(range)} in graph`;
+  open.addEventListener("click", () => openFromLookup(assignment.pool, assignment.pool, open));
+  actions.querySelector("[data-review-full]").replaceWith(open);
+  if (peer) {
+    const other = document.createElement("button");
+    other.type = "button";
+    other.textContent = "Look at the holder’s other ranges";
+    other.addEventListener("click", () => peer.focus());
+    open.after(other);
+  }
+}
+
 function renderDateQuality(target, issue) {
   if (!issue) {
     target.innerHTML = '<p class="quiet">No date inconsistencies or missing dates were found for this number in the loaded snapshot.</p>';
@@ -634,7 +695,7 @@ async function check(raw, example = false) {
   if (request !== latestLookup) return;
   const focus = +n.slice(6), { rows, blockInfo: block } = L;
   const hit = rows.find(([suffix]) => suffix === focus)?.[1];
-  drawGrid(rows, range, example ? -1 : focus, true);
+  drawGrid(rows, range, example ? -1 : focus, !example);
   caption(L, range);
   if (example) return;
   let cls = "", title, explanation;
@@ -656,9 +717,8 @@ async function check(raw, example = false) {
     <div id="lookup-numbering">${block ? '<p class="quiet" role="status">Loading the graph…</p>' : ""}</div>
     <div id="lookup-dates">${hit ? '<p class="quiet">Checking reported dates…</p>' : ""}</div>
     <div id="lookup-prereg"></div>
-    <p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
-    <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`;
-  output.append($("#lookup-caution").content.cloneNode(true));
+    <p class="links"><a href="${resultFragment(n)}">Link to this result</a></p>`;
+  renderReviewDecision(output, L, hit);
   renderLookupFlagDate();
   status.textContent = `${dash(n)}. ${title}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
   enrichLookup(n, L, hit);
@@ -752,8 +812,10 @@ function boot() {
   graphReady = Promise.resolve().then(startGraph);
   graphReady.then(({ nodes, rels, ms }) => {
     $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, loaded in ${fmt(ms)} ms`;
-    if (!latestQuery) run();
-    return Promise.all([renderList(), renderNetworkAndWhatIf()]);
+    const showError = () => { $("#graph-status").textContent = GRAPH_UNAVAILABLE; };
+    whenNear($("#whatif"), () => renderNetworkAndWhatIf().catch(showError));
+    whenNear($(".pools"), () => renderList().catch(showError));
+    whenNear($(".console"), () => { if (!latestQuery) run(); });
   }).catch((error) => {
     showGraphFailure(error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE);
   });

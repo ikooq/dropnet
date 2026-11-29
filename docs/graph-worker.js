@@ -29,7 +29,7 @@ function loadGraph(data) {
   // index, the nodes are collected into lists once, and edges pick their endpoints with xs[i] — ~1 s in total.
   const states = [], subjects = [], si = {}, ti = {}, eS = [], eT = [];
   let k = 0;
-  const pools = data.pools.map(({ subjects: _s, nums, ...p }) => ({ ...p, nums: nums.map((n) => {
+  const pools = data.pools.map(({ nums, ...p }) => ({ ...p, nums: nums.map((n) => {
     const i = k++;
     for (const [s, c] of Object.entries(n.states)) { if (!(s in si)) { si[s] = states.length; states.push(s); } eS.push([i, si[s], c]); }
     for (const [s, c] of Object.entries(n.subjects)) { if (!(s in ti)) { ti[s] = subjects.length; subjects.push(s); } eT.push([i, ti[s], c]); }
@@ -40,7 +40,7 @@ function loadGraph(data) {
   q(`UNWIND $pools AS p
      CREATE (b:Block {npa_nxx: p.block})
      CREATE (c:Pool {id: p.id, numbers: p.numbers, reports: p.reports, all_reports: p.all_reports, states: p.states, toll_free: p.toll_free,
-                     first_day: p.first_day, last_day: p.last_day})-[:USES_BLOCK]->(b)
+                     first_day: p.first_day, last_day: p.last_day, subjects: p.subjects})-[:USES_BLOCK]->(b)
      WITH b, p UNWIND p.nums AS n
      CREATE (:Number {number: n.number, reports: n.reports, verdict: n.verdict, idx: n.i})-[:IN_BLOCK]->(b)`, { pools });
   for (const [label, rel, edges] of [["State", "CALLED_INTO", eS], ["Subject", "ABOUT", eT]]) {

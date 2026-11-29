@@ -10,23 +10,17 @@ list of numbers is always behind, but the six-digit number **ranges** behind the
 and which other flagged ranges share that holder.
 
 [![Try 771-999-0716 in the demo, no install](https://img.shields.io/badge/Try-771--999--0716-d9480f?style=for-the-badge)](https://ikooq.github.io/dropnet/#n=7719990716)
-[![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](VIDEO_LINK_BEFORE_SUBMITTING)
+![Video: coming before Dec 9](https://img.shields.io/badge/Video-coming_before_Dec_9-30363d?style=for-the-badge)<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace this badge with [![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](the video URL) -->
 [![Every result, its method and its limits](https://img.shields.io/badge/Evidence-methods_and_limits-30363d?style=for-the-badge)](docs/EVIDENCE.md)
 
 No install: the demo runs Relate in your browser. Or watch [range 365-826 being flagged before its numbers were reported](https://ikooq.github.io/dropnet/#early).
 
 ## What it found
 
-92% of the 248,930 phone numbers in 296,273 FTC complaints
-were reported exactly once, so a list of reported numbers is always behind. What repeats is the **range**, the first six
-digits of a number. Dropnet connects the complaints, numbers, ranges and the carriers that hold those ranges in one
-Relate graph, so an analyst can see the pattern and follow the evidence.
-
-**One number.** Rules learned from complaints before Nov 2 matched **4.3%** of the 103,620 later complaints when they
-listed repeat numbers, and **14.3%** when they also listed 2,872 flagged ranges. The gain comes from watching ranges,
-not from a clever ranking: at the same budget, ranges picked simply by how many numbers were reported from them matched
-**14.5%** and ours **14.3%**. What Dropnet adds is the graph: why a range is flagged, who holds it, and what is linked to
-it.
+**One number.** 92% of the 248,930 phone numbers in 296,273 FTC complaints were reported exactly once. Rules learned
+from complaints before Nov 2 matched **4.3%** of the 103,620 later complaints with repeat numbers alone and **14.3%**
+with 2,872 flagged ranges added; ranges picked simply by how many numbers were reported from them matched **14.5%** and
+ours **14.3%**.
 
 **One case.** Dropnet flagged range `365-826` on Oct 19. Over the next 24 days, **323 numbers** from it appeared in
 complaints for the first time. No list of numbers could have held them; the range was already flagged.
@@ -51,10 +45,6 @@ area code; every answer carries a spoofing caution, and a holder is never called
 **What about legitimate callers in a flagged range?** A range covers up to 10,000 numbers, and the FTC data contain no
 legitimate calls, so their share is unknown. That is why Dropnet ranks leads for a person and never blocks; a what-if
 counts matching complaints, not harm avoided. [Limits](docs/EVIDENCE.md#equal-budget-comparison)
-
-**Why not just block reported numbers?** Most reported numbers appear once, so a number list only knows yesterday's
-numbers. Range `365-826` was flagged on Oct 19, and 323 numbers from it first showed up in complaints after that day.
-[Evidence index](docs/EVIDENCE.md)
 
 **Your ranking doesn't beat a simple one. Why use it?** Right: at the same budget, ranking ranges by how many numbers
 were reported from them matched slightly more. The gain is from watching ranges at all. Our filter leaves out reports
@@ -98,10 +88,8 @@ python -m dropnet serve
 On Windows, if `python` opens the Microsoft Store instead of running, use the Python launcher for the first line:
 `py -m venv .venv`. After activating the venv, `python` is the venv's own Python and the other lines work as written.
 
-`serve` prints the page address at once. Open [localhost:8000](http://127.0.0.1:8000): the page appears immediately
-with "Loading the graph…", and the data follow about 10 seconds later. The graph loads on that first open; Relate
-opens the 89 MB file while holding Python's GIL, so the server does not respond to anything else during those seconds.
-Later requests are fast. Then:
+Open [localhost:8000](http://127.0.0.1:8000). The page appears at once and the data about 10 seconds later (see the
+FAQ). Then:
 
 1. Type `771-999-0716` in **Check a reported number** and press **Assess**. The result shows **FRACTEL, LLC** as the
    prefix holder (OCN `965H`, 606 flagged out of 2,858 prefixes it holds) and **ONVOY, LLC** as the assignee of the
@@ -130,11 +118,8 @@ python -m pytest
   back.
 - **WebAssembly:** the browser demo runs Relate on a smaller graph.
 - **MCP:** `.mcp.json` starts Dropnet's own read-only tools (`assess_number`, `carriers`, `read_cypher`, …) and
-  `relate serve --mcp` on the same file, so an agent sees the evidence and its caution before it answers.
-  It needs the `dropnet` command on PATH: start `claude` from the activated virtual environment. In the Claude desktop
-  app, which does not see the venv, add a local entry once:
-  `claude mcp add --scope local dropnet -- <repo>/.venv/Scripts/python.exe -m dropnet mcp`
-  (`.venv/bin/python` on macOS/Linux).
+  `relate serve --mcp` on the same file, so an agent sees the evidence and its caution before it answers. Start
+  `claude` from the activated virtual environment; [setup for the desktop app](docs/EVIDENCE.md#agents-and-mcp).
 - Also: full-text and optional vector `SEARCH`, Bolt and the HTTP Query API, and a `relate run dropnet-ftc` extension.
   Details in [EVIDENCE.md](docs/EVIDENCE.md).
 

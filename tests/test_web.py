@@ -88,6 +88,13 @@ def test_lookup_has_native_label_status_and_return_controls(client):
     assert 'role="tabpanel" aria-labelledby="view-query" hidden' in html
 
 
+def test_local_verdict_and_range_labels_match_public_copy(client):
+    script = client.get("/app.js").text
+    assert 'pool: "In a range with concentrated complaints"' in script
+    assert "reported numbers meeting the flagging criteria" in script
+    assert "Part of a number pool" not in script and "number pools found" not in script
+
+
 @pytest.mark.parametrize("method, path", [
     ("get", "/api/campaigns"), ("get", "/api/complaints"), ("get", "/api/samples"), ("get", "/api/explain?a=1&b=2"),
     ("post", "/api/ingest"), ("post", "/api/cypher"), ("post", "/api/tools/find_campaign"),

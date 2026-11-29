@@ -1,0 +1,86 @@
+// One in-memory Relate database, created and used only on this worker.
+const WASM_URL = "https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.0.1/relate.js";
+let db;
+
+function q(cypher, params) {
+  const result = JSON.parse(db.execute(cypher, params ? JSON.stringify(params) : null));
+  if (result.error) throw new Error(result.error);
+  return result.rows;
+}
+
+function loadNumbering(data) {
+  const { holders, subblocks } = data.numbering;
+  const carriers = [...new Map([...holders, ...subblocks].map((row) => [row.ocn, row])).values()];
+  const groups = [...new Set(carriers.map((row) => row.carrier))];
+  q("UNWIND $groups AS name CREATE (:CarrierGroup {name: name})", { groups });
+  q(`UNWIND $carriers AS c MATCH (g:CarrierGroup {name: c.carrier})
+     CREATE (:Carrier {ocn: c.ocn})-[:PART_OF]->(g)`, { carriers });
+  q(`UNWIND $holders AS h MATCH (b:Block {npa_nxx: h.block}), (c:Carrier {ocn: h.ocn})
+     CREATE (b)-[:HELD_BY]->(c)`, { holders });
+  q(`UNWIND $subblocks AS s MATCH (b:Block {npa_nxx: s.block}), (c:Carrier {ocn: s.ocn})
+     CREATE (sub:SubBlock {id: s.subblock})-[:PART_OF]->(b), (sub)-[:ASSIGNED_TO]->(c)
+     WITH sub, b MATCH (n:Number)-[:IN_BLOCK]->(b) WHERE n.number STARTS WITH sub.id
+     CREATE (n)-[:IN_SUBBLOCK]->(sub)`, { subblocks });
+}
+
+function loadGraph(data) {
+  const t0 = performance.now();
+  // Matching a node by property per row costs ~0.5 ms in WASM (11 s for 26k edges). Instead every node gets an
+  // index, the nodes are collected into lists once, and edges pick their endpoints with xs[i] — ~1 s in total.
+  const states = [], subjects = [], si = {}, ti = {}, eS = [], eT = [];
+  let k = 0;
+  const pools = data.pools.map(({ subjects: _s, nums, ...p }) => ({ ...p, nums: nums.map((n) => {
+    const i = k++;
+    for (const [s, c] of Object.entries(n.states)) { if (!(s in si)) { si[s] = states.length; states.push(s); } eS.push([i, si[s], c]); }
+    for (const [s, c] of Object.entries(n.subjects)) { if (!(s in ti)) { ti[s] = subjects.length; subjects.push(s); } eT.push([i, ti[s], c]); }
+    return { number: n.number, reports: n.reports, verdict: n.verdict, i };
+  }) }));
+  q(`UNWIND range(0, size($s) - 1) AS i CREATE (:State {name: $s[i], idx: i})`, { s: states });
+  q(`UNWIND range(0, size($s) - 1) AS i CREATE (:Subject {code: $s[i], idx: i})`, { s: subjects });
+  q(`UNWIND $pools AS p
+     CREATE (b:Block {npa_nxx: p.block})
+     CREATE (c:Pool {id: p.id, numbers: p.numbers, reports: p.reports, all_reports: p.all_reports, states: p.states, toll_free: p.toll_free,
+                     first_day: p.first_day, last_day: p.last_day})-[:USES_BLOCK]->(b)
+     WITH b, p UNWIND p.nums AS n
+     CREATE (:Number {number: n.number, reports: n.reports, verdict: n.verdict, idx: n.i})-[:IN_BLOCK]->(b)`, { pools });
+  for (const [label, rel, edges] of [["State", "CALLED_INTO", eS], ["Subject", "ABOUT", eT]]) {
+    q(`MATCH (x:Number) WITH x ORDER BY x.idx WITH collect(x) AS xs
+       MATCH (s:${label}) WITH xs, s ORDER BY s.idx WITH xs, collect(s) AS ss
+       UNWIND $e AS e WITH xs[e[0]] AS x, ss[e[1]] AS s, e[2] AS c CREATE (x)-[:${rel} {reports: c}]->(s)`, { e: edges });
+  }
+  loadNumbering(data);
+  const nodes = q("MATCH (n) RETURN count(n) AS nodes")[0].nodes;
+  const rels = q("MATCH ()-[r]->() RETURN count(r) AS rels")[0].rels;
+  const ms = Math.round(performance.now() - t0);
+  return { nodes, rels, ms };
+}
+
+self.addEventListener("message", async ({ data: { id, type, url, cypher, params } }) => {
+  try {
+    let value;
+    if (type === "build") {
+      const snapshot = fetch(url).then((response) => {
+        if (!response.ok) throw new Error(`Graph request failed: ${response.status}`);
+        return response.json();
+      }).then((data) => {
+        const { pools, numbering, ...metadata } = data;
+        self.postMessage({ type: "metadata", metadata });
+        return { pools, numbering };
+      });
+      const engine = import(WASM_URL).then(async ({ default: init, RelateDb }) => {
+        await init();
+        return new RelateDb();
+      });
+      const [data, graph] = await Promise.all([snapshot, engine]);
+      db = graph;
+      value = loadGraph(data);
+    } else if (type === "query" && db) {
+      value = q(cypher, params);
+    } else {
+      throw new Error("The graph is not ready.");
+    }
+    self.postMessage({ id, value });
+  } catch (error) {
+    self.postMessage({ id, error: error.message });
+  }
+});

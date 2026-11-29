@@ -16,6 +16,14 @@ SITE_DATA = config.ROOT / "docs" / "data" / "graph.json"
 LOOKUP = config.ROOT / "docs" / "data" / "lookup.txt"
 CODES = {"likely_spoofed": "s", "pool": "p", "repeat": "r", "single": "1"}
 DEMO_NUMBER = "7719990716"
+LOOKUP_PREVIEW_BLOCKS = {DEMO_NUMBER[:6], "866771", "365826"}
+
+
+def write_lookup_preview(out: Path, lines: list[str]) -> None:
+    """A fixed, small subset sent to every browser so the walkthrough can start immediately."""
+    preview = [lines[0], *(line for line in lines[1:]
+                          if (line[2:8] if line.startswith("B ") else line[:6]) in LOOKUP_PREVIEW_BLOCKS)]
+    out.with_name("lookup-preview.txt").write_text("\n".join(preview) + "\n", encoding="utf-8", newline="\n")
 
 
 def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str = LOOKUP) -> dict:
@@ -50,6 +58,7 @@ def export_lookup(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    write_lookup_preview(out, lines)
     return {"pool_blocks": len(pools), "numbers": len(nums), "verdicts": counts, "bytes": out.stat().st_size}
 
 

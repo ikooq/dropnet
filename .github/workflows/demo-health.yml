@@ -1,0 +1,32 @@
+name: Public demo health
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Demo on ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      DROPNET_SAME_ORIGIN: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install --no-save --package-lock=false playwright@1.65.1
+      - run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
+      - run: node tests/demo_browser.cjs path https://ikooq.github.io/dropnet/ ${{ matrix.browser }}

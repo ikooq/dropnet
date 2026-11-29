@@ -1,5 +1,5 @@
 // One in-memory Relate database, created and used only on this worker.
-const WASM_URL = "https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.0.1/relate.js";
+const WASM_URL = new URL("./vendor/relate-wasm-1.0.1/relate.js", import.meta.url).href;
 let db;
 
 function q(cypher, params) {

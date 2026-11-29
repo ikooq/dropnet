@@ -64,7 +64,14 @@ self.addEventListener("message", async ({ data: { id, type, url, cypher, params 
         return response.json();
       }).then((data) => {
         const { pools, numbering, ...metadata } = data;
-        self.postMessage({ type: "metadata", metadata });
+        const rangeFlags = Object.fromEntries(pools.filter((p) => p.flag_day).map((p) => [p.block, {
+          flag_day: p.flag_day,
+          numbers_first_seen_after_flag: p.numbers_first_seen_after_flag,
+          all_numbers: p.all_numbers,
+        }]));
+        self.postMessage({ type: "metadata", metadata: {
+          ...metadata, rangeFlags, sliceRangeCount: pools.length, flaggedTotalsByOcn: numbering.flagged_totals_by_ocn,
+        } });
         return { pools, numbering };
       });
       const engine = import(WASM_URL).then(async ({ default: init, RelateDb }) => {

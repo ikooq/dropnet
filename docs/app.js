@@ -14,7 +14,7 @@ const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == nu
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 19;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 20;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let data, cy, graphReady, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
 
@@ -40,12 +40,13 @@ function scrollToSection(id) {
 }
 
 function startGraph() {
-  const worker = new Worker(new URL("graph-worker.js?v=1", import.meta.url), { type: "module" });
+  const worker = new Worker(new URL("graph-worker.js?v=2", import.meta.url), { type: "module" });
   const pending = new Map();
   let nextId = 0, failure;
   worker.addEventListener("message", ({ data: reply }) => {
     if (reply.type === "metadata") {
       data = reply.metadata;
+      renderLookupFlagDate();
       renderStatic();
       renderEarly();
       scrollToSection("early");
@@ -246,8 +247,16 @@ function renderNumbering(target, block, matches, subblock = "") {
   const peers = matches.filter((x) => x.related_pool);
   const related = panel.querySelector("[data-related-ranges]");
   if (row.ocn) {
-    related.innerHTML = peers.length ? `<p><b>Flagged ranges sharing OCN ${esc(row.ocn)}</b></p>
-      <ul class="chips">${peers.map((p) => `<li><button type="button" data-pool="${esc(p.related_pool)}">${prefixOf(p.related_block)}</button></li>`).join("")}</ul>`
+    const shown = new Set([block, ...peers.map((p) => p.related_block)]).size;
+    const coverage = panel.querySelector("[data-ocn-coverage]");
+    coverage.textContent =
+      `Flagged ranges sharing OCN ${row.ocn}: ${fmt(shown)} of ${fmt(data.flaggedTotalsByOcn[row.ocn])} shown (the demo holds ${fmt(data.sliceRangeCount)} of ${fmt(data.summary.campaigns.pool)} flagged ranges)`;
+    coverage.parentElement.hidden = false;
+    const fullList = panel.querySelector("[data-full-ocn-list]");
+    fullList.href = `data/flagged-ranges-by-ocn.csv?v=${DATA_V}`;
+    fullList.parentElement.hidden = false;
+    related.innerHTML = peers.length
+      ? `<ul class="chips">${peers.map((p) => `<li><button type="button" data-pool="${esc(p.related_pool)}">${prefixOf(p.related_block)}</button></li>`).join("")}</ul>`
       : `<p class="quiet">No other flagged ranges with this OCN are included in the demo slice.</p>`;
   }
   for (const button of related.querySelectorAll("button")) {
@@ -258,6 +267,19 @@ function renderNumbering(target, block, matches, subblock = "") {
   }
   panel.querySelector("code").textContent = NUMBERING_QUERY;
   target.append(panel);
+}
+
+function flagDateText(evidence) {
+  return `Flagged on ${day(evidence.flag_day)}; ${fmt(evidence.numbers_first_seen_after_flag)} of ${fmt(evidence.all_numbers)} numbers were first reported after that day.`;
+}
+
+function renderLookupFlagDate() {
+  const target = $("#lookup-flag-date");
+  if (!target || !data) return;
+  const evidence = data.rangeFlags[target.dataset.block];
+  if (evidence) target.textContent = flagDateText(evidence);
+  else target.innerHTML = 'The flag date is in the <a href="https://github.com/ikooq/dropnet#run-locally">full app</a>.';
+  target.hidden = false;
 }
 
 async function renderNetworkAndWhatIf() {
@@ -330,7 +352,8 @@ async function openPool(id, focus = false) {
   updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
-    <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>`;
+    <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>
+    ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
   const assignment = matches[0]?.ocn ? matches[0] : null;
   renderNumbering($("#graph-numbering"), blk, matches);
   nums.sort((a, b) => b.r - a.r || a.n.localeCompare(b.n));
@@ -579,12 +602,14 @@ async function check(raw, example = false) {
   }
   output.innerHTML = `<p class="verdict ${cls}">${title}</p><p>${explanation}</p>
     ${rows.length ? `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rows), block?.reports)}.</p>` : ""}
+    ${block && !/^(800|833|844|855|866|877|888)/.test(range) ? `<p id="lookup-flag-date" data-block="${range}" hidden></p>` : ""}
     <div id="lookup-numbering">${block ? '<p class="quiet" role="status">Loading the graph…</p>' : ""}</div>
     <div id="lookup-dates">${hit ? '<p class="quiet">Checking reported dates…</p>' : ""}</div>
     <div id="lookup-prereg"></div>
     <p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
     <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`;
   output.append($("#lookup-caution").content.cloneNode(true));
+  renderLookupFlagDate();
   status.textContent = `${dash(n)}. ${title}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
   enrichLookup(n, L, hit);
 }

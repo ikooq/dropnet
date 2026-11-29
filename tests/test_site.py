@@ -1,8 +1,9 @@
+import csv
 import json
 from pathlib import Path
 
-from dropnet import site, store
-from dropnet.ftc import campaigns, load, numbering
+from dropnet import config, site, store
+from dropnet.ftc import campaigns, early_warning, load, numbering
 from tests.test_ftc_load import R
 from tests.test_hook import make
 
@@ -96,15 +97,18 @@ def test_export_adds_numbering_walkthrough_below_top_cutoff(tmp_path):
     assert set(pools) == {"217834", "228333", "771999"}
     assert pools["771999"]["all_reports"] == 6
     assert pools["771999"]["reports"] == 5
+    assert pools["771999"]["flag_day"] == "2026-11-01"
+    assert pools["771999"]["numbers_first_seen_after_flag"] == 0
     assert data["numbering"] == {
         "holders": [{"block": b, "ocn": "965H", "carrier": "FRACTEL, LLC"} for b in ("228333", "771999")],
         "subblocks": [{"subblock": "7719990", "block": "771999", "ocn": "850D", "carrier": "ONVOY, LLC"}],
+        "flagged_totals_by_ocn": {"850D": 0, "965H": 2},
     }
 
 
 def test_public_graph_slice_contains_sample_holder_and_fits_size_budget():
     path = site.SITE_DATA
-    assert path.stat().st_size <= 2_727_398 + 1_000_000  # main before adding the NANPA slice
+    assert path.stat().st_size <= 2_786_668 + 200_000  # main before adding coverage and flag dates
     graph = json.loads(path.read_text(encoding="utf-8"))
     numbering = graph["numbering"]
     assert {"block": "771999", "ocn": "965H", "carrier": "FRACTEL, LLC"} in numbering["holders"]
@@ -114,12 +118,45 @@ def test_public_graph_slice_contains_sample_holder_and_fits_size_budget():
     assert all(h["block"] in pool_blocks for h in numbering["holders"])
 
 
+def test_exported_flag_dates_and_ocn_coverage_match_the_full_snapshot():
+    graph = json.loads(site.SITE_DATA.read_text(encoding="utf-8"))
+    pools = {p["block"]: p for p in graph["pools"]}
+    assert all(p.get("flag_day") and 0 <= p["numbers_first_seen_after_flag"] <= p["all_numbers"]
+               for p in pools.values() if not p["toll_free"])
+    assert all("flag_day" not in p for p in pools.values() if p["toll_free"])
+    with store.open_store(config.DATA_DIR / "ftc.rl", read_only=True) as conn:
+        for block in ("563777", "574888", "365826"):
+            reports = store.rows(conn, """
+                MATCH (:Block {npa_nxx: $block})<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
+                RETURN n.number AS n, r.day AS d, r.neighbor AS nb
+            """, {"block": block})
+            expected = early_warning.example([(r["n"], block, r["d"], bool(r["nb"])) for r in reports])
+            assert expected is not None
+            assert pools[block]["flag_day"] == expected["flag_day"]
+            assert pools[block]["numbers_first_seen_after_flag"] == expected["numbers_after_flag"]
+            assert pools[block]["all_numbers"] == expected["numbers"]
+        full = store.rows(conn, """
+            MATCH (:Carrier {ocn: '965H'})<-[:HELD_BY]-(b:Block)<-[:USES_BLOCK]-(:FtcCampaign {kind: 'pool'})
+            RETURN DISTINCT b.npa_nxx AS block
+        """)
+    assignments = graph["numbering"]
+    assert assignments["flagged_totals_by_ocn"]["965H"] == len(full) == 606
+    assert assignments["flagged_totals_by_ocn"]["839J"] == 62
+    assert sum(h["ocn"] == "965H" for h in assignments["holders"]) == 7
+    with site.SITE_DATA.with_name("flagged-ranges-by-ocn.csv").open(encoding="utf-8", newline="") as csv_file:
+        assert {r["range"] for r in csv.DictReader(csv_file) if r["ocn"] == "965H"} == {r["block"] for r in full}
+
+
 def test_public_holder_template_keeps_assignments_and_caution_together():
-    html = (site.SITE_DATA.parent.parent / "index.html").read_text(encoding="utf-8")
+    docs = site.SITE_DATA.parent.parent
+    html = (docs / "index.html").read_text(encoding="utf-8")
     panel = html.split('<template id="numbering-template">', 1)[1].split("</template>", 1)[0]
     assert "data-prefix-holder" in panel and "data-block-assignee" in panel
     assert 'class="caution">A holder issued numbers; it is not the caller.' in panel
     assert "The Cypher behind this" in panel
+    assert "data-ocn-coverage" in panel and "data-full-ocn-list" in panel
+    app = (docs / "app.js").read_text(encoding="utf-8")
+    assert "${fmt(shown)} of ${fmt(data.flaggedTotalsByOcn[row.ocn])} shown" in app
 
 
 def test_public_demo_keeps_lookup_accessible_and_loads_font_locally():

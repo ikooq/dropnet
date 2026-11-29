@@ -56,7 +56,7 @@ def test_public_graph_has_a_worker_and_independent_lookup():
     app = (root / "app.js").read_text(encoding="utf-8")
     worker = (root / "graph-worker.js").read_text(encoding="utf-8")
     html = (root / "index.html").read_text(encoding="utf-8")
-    assert 'new Worker(new URL("graph-worker.js' in app and 'type: "module"' in app
+    assert 'new Worker(new URL("graph-worker.js' in app and 'get type()' in app and 'return "module"' in app
     assert 'worker.postMessage({ id, type, ...values })' in app
     assert "db.execute(" not in app
     assert "@relate/relate-wasm@1.0.1/relate.js" in worker and "db.execute(" in worker

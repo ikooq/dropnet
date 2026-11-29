@@ -201,6 +201,9 @@ footer p { max-width: 90ch; margin: 0 0 6px; }
 }
 @media (max-width: 600px) {
   .top, main, footer { padding-left: 16px; padding-right: 16px; }
+  .top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
+  .top .repo { grid-area: 1 / 2; justify-self: end; }
+  .top .engine { grid-column: 1 / -1; min-block-size: 2lh; }
   main > section { padding: 36px 0; }
   .hbar { grid-template-columns: minmax(0, 1fr) 3.2rem; }
   .hbar .track { grid-column: 1 / -1; grid-row: 2; }

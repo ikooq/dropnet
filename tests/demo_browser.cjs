@@ -5,6 +5,7 @@ const playwright = require("playwright");
 
 const [mode, url, engines = "chromium"] = process.argv.slice(2);
 const executablePath = process.env.DROPNET_BROWSER_EXECUTABLE;
+const sameOriginOnly = process.env.DROPNET_SAME_ORIGIN === "1";
 const timeout = 25_000;
 const fullPath = ["lookup", "holders", "range", "hop", "back", "carriers", "early", "forward test", "Cypher"];
 
@@ -60,19 +61,25 @@ async function checkPath(page, steps) {
   assert.deepEqual(steps, fullPath);
 }
 
-const wasmCDN = /cdn\.jsdelivr\.net\/npm\/@relate\/relate-wasm@/;
-const viewerCDN = /cdn\.jsdelivr\.net\/npm\/cytoscape@/;
+const wasmModule = /\/vendor\/relate-wasm-1\.0\.1\/relate\.js(?:\?|$)/;
+const wasmBinary = /\/vendor\/relate-wasm-1\.0\.1\/relate_bg\.wasm(?:\?|$)/;
+const viewerScript = /\/vendor\/cytoscape-3\.30\.2\/cytoscape\.min\.js(?:\?|$)/;
 const workerScript = /\/graph-worker\.js(?:\?|$)/;
 
 const failures = {
-  "Relate CDN blocked": {
-    prepare: async (context) => context.route(wasmCDN, (route) => route.abort()),
-    requests: wasmCDN,
+  "Relate module blocked": {
+    prepare: async (context) => context.route(wasmModule, (route) => route.abort()),
+    requests: wasmModule,
     message: "The graph could not load; the number check still works.",
   },
-  "Cytoscape CDN blocked": {
-    prepare: async (context) => context.route(viewerCDN, (route) => route.abort()),
-    requests: viewerCDN,
+  "Relate WASM binary blocked": {
+    prepare: async (context) => context.route(wasmBinary, (route) => route.abort()),
+    requests: wasmBinary,
+    message: "The graph could not load; the number check still works.",
+  },
+  "Cytoscape script blocked": {
+    prepare: async (context) => context.route(viewerScript, (route) => route.abort()),
+    requests: viewerScript,
     async check(page, context) {
       await checkHolders(page);
       await openRange(page).click();
@@ -81,7 +88,7 @@ const failures = {
       assert.equal(await page.locator("#ftc-graph").isHidden(), true);
       await relatedRange(page).click();
       await graphHeading(page, "689-999").waitFor();
-      await context.unroute(viewerCDN);
+      await context.unroute(viewerScript);
       await page.getByRole("button", { name: "Back to checked range" }).click();
       await graphHeading(page, "771-999").waitFor();
       await page.locator("#ftc-graph canvas").first().waitFor();
@@ -151,18 +158,39 @@ async function run(browser, engine, profile, injected) {
   page.on("pageerror", (error) => pageErrors.push(error.message));
   context.on("request", (request) => requests.push(request.url()));
   let failure;
+  let releaseWorker;
+  let initialMainTop;
+  const mainTop = () => page.locator("main").evaluate((main) => main.offsetTop);
   try {
+    const origin = new URL(url).origin;
+    const foreign = (requestURL) => /^https?:$/.test(requestURL.protocol) && requestURL.origin !== origin;
+    if (sameOriginOnly) await context.route(foreign, (route) => route.abort());
     await injected?.prepare(context, page);
+    if (sameOriginOnly && !injected) {
+      const workerGate = new Promise((resolve) => { releaseWorker = resolve; });
+      await context.route(workerScript, async (route) => {
+        await workerGate;
+        await route.continue();
+      });
+    }
     await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    if (releaseWorker) {
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      initialMainTop = await mainTop();
+      releaseWorker();
+    }
     if (injected) await checkFailure(page, context, injected, requests);
     else await checkPath(page, steps);
     assert.deepEqual(pageErrors, []);
     if (!injected) assert.deepEqual(console, []);
+    if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
+    if (sameOriginOnly) assert.deepEqual(requests.filter((request) => foreign(new URL(request))), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   } catch (error) {
     failure = error.message;
     process.exitCode = 1;
   } finally {
+    releaseWorker?.();
     await context.close();
   }
   return { engine, version: browser.version(), profile, steps, console, pageErrors, ...(failure ? { failure } : {}) };

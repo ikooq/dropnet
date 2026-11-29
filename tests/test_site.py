@@ -59,10 +59,25 @@ def test_public_graph_has_a_worker_and_independent_lookup():
     assert 'new Worker(new URL("graph-worker.js' in app and 'get type()' in app and 'return "module"' in app
     assert 'worker.postMessage({ id, type, ...values })' in app
     assert "db.execute(" not in app
-    assert "@relate/relate-wasm@1.0.1/relate.js" in worker and "db.execute(" in worker
+    assert 'new URL("./vendor/relate-wasm-1.0.1/relate.js", import.meta.url)' in worker and "db.execute(" in worker
+    assert 'new URL("./vendor/cytoscape-3.30.2/cytoscape.min.js", import.meta.url)' in app
     assert 'id="engine" role="status">Loading the graph…' in html
     graph = json.loads(site.SITE_DATA.read_text(encoding="utf-8"))
     assert graph["caution"] in html.split('<template id="lookup-caution">', 1)[1]
+
+
+def test_public_demo_ships_the_browser_dependencies_with_their_licenses():
+    vendor = site.SITE_DATA.parent.parent / "vendor"
+    relate = vendor / "relate-wasm-1.0.1"
+    cytoscape = vendor / "cytoscape-3.30.2"
+    module = (relate / "relate.js").read_text(encoding="utf-8")
+    opfs = "snippets/relate-wasm-1db7a39dcbf9937d/js/opfs.js"
+    assert f"'./{opfs}'" in module and (relate / opfs).is_file()
+    with (relate / "relate_bg.wasm").open("rb") as wasm:
+        assert wasm.read(4) == b"\x00asm"
+    assert "Apache License" in (relate / "LICENSE").read_text(encoding="utf-8")
+    assert (cytoscape / "cytoscape.min.js").is_file()
+    assert "The Cytoscape Consortium" in (cytoscape / "LICENSE").read_text(encoding="utf-8")
 
 
 def test_fixed_lookup_preview_matches_full_index(tmp_path):

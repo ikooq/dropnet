@@ -53,7 +53,7 @@ function startGraph() {
   let moduleOptionRead = false;
   let worker;
   try {
-    worker = new Worker(new URL("graph-worker.js?v=3", import.meta.url), {
+    worker = new Worker(new URL("graph-worker.js?v=4", import.meta.url), {
       get type() { moduleOptionRead = true; return "module"; },
     });
   } catch (error) {
@@ -114,7 +114,7 @@ async function q(cypher, params) {
 function loadRenderer() {
   return renderer ??= new Promise((resolve) => {
     const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js";
+    script.src = new URL("./vendor/cytoscape-3.30.2/cytoscape.min.js", import.meta.url).href;
     const finish = () => {
       clearTimeout(timeout);
       script.onload = script.onerror = null;

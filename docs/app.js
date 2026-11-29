@@ -15,6 +15,9 @@ const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Me
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
 const DATA_V = 20;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const GRAPH_UNAVAILABLE = "The graph could not load; the number check still works.";
+const GRAPH_BROWSER = "The graph needs a newer browser; the number check still works.";
+const VIEWER_UNAVAILABLE = "The graph drawing could not load; the number check still works. You can still open related ranges below.";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let data, cy, graphReady, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
 
@@ -39,10 +42,37 @@ function scrollToSection(id) {
   if (location.hash === `#${id}` && section && !section.hidden) section.scrollIntoView();
 }
 
+function showGraphFailure(message) {
+  $("#engine").textContent = message;
+  $("#graph-status").textContent = message;
+}
+
 function startGraph() {
-  const worker = new Worker(new URL("graph-worker.js?v=2", import.meta.url), { type: "module" });
+  if (typeof Worker !== "function" || typeof WebAssembly !== "object") throw new Error(GRAPH_BROWSER);
+  // Some browsers accept a second argument to Worker but ignore it entirely.
+  let moduleOptionRead = false;
+  let worker;
+  try {
+    worker = new Worker(new URL("graph-worker.js?v=3", import.meta.url), {
+      get type() { moduleOptionRead = true; return "module"; },
+    });
+  } catch (error) {
+    throw new Error(error.name === "NotSupportedError" ? GRAPH_BROWSER : GRAPH_UNAVAILABLE);
+  }
+  if (!moduleOptionRead) {
+    worker.terminate();
+    throw new Error(GRAPH_BROWSER);
+  }
   const pending = new Map();
   let nextId = 0, failure;
+  function fail() {
+    if (failure) return;
+    failure = new Error(GRAPH_UNAVAILABLE);
+    worker.terminate();
+    for (const { reject } of pending.values()) reject(failure);
+    pending.clear();
+    showGraphFailure(failure.message);
+  }
   worker.addEventListener("message", ({ data: reply }) => {
     if (reply.type === "metadata") {
       data = reply.metadata;
@@ -60,17 +90,20 @@ function startGraph() {
     else request.resolve(reply.value);
   });
   worker.addEventListener("error", (event) => {
-    failure = new Error(event.message || "The graph worker stopped.");
-    for (const { reject } of pending.values()) reject(failure);
-    pending.clear();
+    event.preventDefault();
+    fail();
   });
+  worker.addEventListener("messageerror", fail);
   requestGraph = (type, values) => new Promise((resolve, reject) => {
     if (failure) { reject(failure); return; }
     const id = ++nextId;
     pending.set(id, { resolve, reject });
     worker.postMessage({ id, type, ...values });
   });
-  return requestGraph("build", { url: new URL(`data/graph.json?v=${DATA_V}`, location.href).href });
+  const timeout = setTimeout(fail, 30_000);
+  return requestGraph("build", { url: new URL(`data/graph.json?v=${DATA_V}`, location.href).href })
+    .catch(() => { fail(); throw failure; })
+    .finally(() => clearTimeout(timeout));
 }
 
 async function q(cypher, params) {
@@ -79,15 +112,21 @@ async function q(cypher, params) {
 }
 
 function loadRenderer() {
-  return renderer ??= new Promise((resolve, reject) => {
+  return renderer ??= new Promise((resolve) => {
     const script = document.createElement("script");
     script.src = "https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js";
-    script.addEventListener("load", () => resolve(window.cytoscape), { once: true });
-    script.addEventListener("error", () => {
-      renderer = null;
-      script.remove();
-      reject(new Error("The graph viewer couldn't load. Try opening the range again."));
-    }, { once: true });
+    const finish = () => {
+      clearTimeout(timeout);
+      script.onload = script.onerror = null;
+      const viewer = typeof window.cytoscape === "function" ? window.cytoscape : null;
+      if (!viewer) {
+        renderer = null;
+        script.remove();
+      }
+      resolve(viewer);
+    };
+    const timeout = setTimeout(finish, 15_000);
+    script.onload = script.onerror = finish;
     document.head.append(script);
   });
 }
@@ -348,7 +387,7 @@ async function openPool(id, focus = false) {
     return;
   }
   if (request !== latestGraphRequest) return;
-  status.textContent = "";
+  status.textContent = cytoscape ? "" : VIEWER_UNAVAILABLE;
   updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
@@ -356,6 +395,15 @@ async function openPool(id, focus = false) {
     ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
   const assignment = matches[0]?.ocn ? matches[0] : null;
   renderNumbering($("#graph-numbering"), blk, matches);
+  if (!cytoscape) {
+    cy?.destroy();
+    cy = null;
+    $("#ftc-graph").hidden = true;
+    $("#legend").replaceChildren();
+    if (focus) focusRange();
+    return;
+  }
+  $("#ftc-graph").hidden = false;
   nums.sort((a, b) => b.r - a.r || a.n.localeCompare(b.n));
   const displayedNums = nums.slice(0, 20);
   const displayedSet = new Set(displayedNums.map((x) => x.n));
@@ -407,11 +455,13 @@ async function openPool(id, focus = false) {
   if (assignment) legend.push(["Prefix holder (OCN)", C.Carrier], ["Shared OCN (tap to open)", C.RelatedRange]);
   $("#legend").innerHTML = legend
     .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join("");
-  if (focus) {
-    const heading = $("#head h3");
-    heading.focus({ preventScroll: true });
-    heading.scrollIntoView({ block: "start" });
-  }
+  if (focus) focusRange();
+}
+
+function focusRange() {
+  const heading = $("#head h3");
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start" });
 }
 
 // ---- the hero: one number, and the 10,000-number range it belongs to ----
@@ -540,8 +590,8 @@ function enrichLookup(n, L, hit) {
   }).catch(() => { /* The frozen list is optional here. */ });
   if (L.blockInfo) numberingFor(range, subblock).then((matches) => {
     if (numbering.isConnected) renderNumbering(numbering, range, matches, subblock);
-  }).catch(() => {
-    if (numbering.isConnected) numbering.textContent = "The range graph is unavailable. The complaint lookup is still available.";
+  }).catch((error) => {
+    if (numbering.isConnected) numbering.textContent = error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE;
   });
   if (!hit && L.blockInfo) {
     const context = $("#lookup-flagging-context");
@@ -705,8 +755,7 @@ function boot() {
     if (!latestQuery) run();
     return Promise.all([renderList(), renderNetworkAndWhatIf()]);
   }).catch((error) => {
-    $("#engine").textContent = "Relate didn't start: " + error.message;
-    $("#graph-status").textContent = "The graph is unavailable. The number lookup still works.";
+    showGraphFailure(error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE);
   });
   renderCarriers();
   renderPrereg();

@@ -78,9 +78,12 @@ self.addEventListener("message", async ({ data: { id, type, url, cypher, params 
         await init();
         return new RelateDb();
       });
-      const [data, graph] = await Promise.all([snapshot, engine]);
-      db = graph;
-      value = loadGraph(data);
+      // Send the snapshot's non-graph content even if Relate itself fails to start.
+      const [data, graph] = await Promise.allSettled([snapshot, engine]);
+      if (data.status === "rejected") throw data.reason;
+      if (graph.status === "rejected") throw graph.reason;
+      db = graph.value;
+      value = loadGraph(data.value);
     } else if (type === "query" && db) {
       value = q(cypher, params);
     } else {

@@ -77,6 +77,7 @@ def test_score_reports_accuracy_time_and_intervals_whatever_they_show(tmp_path):
     assert lo <= round(1 - 8 / 12, 3) <= hi
     text = study.report(r)
     assert "4 participants" in text and "published whatever it shows" in text
+    assert "points (bootstrap over participants)" in text
 
 
 def test_a_worse_dropnet_is_reported_too(tmp_path):
@@ -124,3 +125,14 @@ def test_protocol_states_the_numbers_of_the_published_kit():
     assert ranges[0] == ranges[1] or ranges[0]["flagged"] == ranges[1]["flagged"]
     with (ROOT / "docs" / "study" / "A-complaints.csv").open(encoding="utf-8") as f:
         assert sum(1 for _ in f) - 1 == key["export"]["complaints"] <= study.MAX_ROWS
+
+
+def test_handout_has_the_definitions_but_no_task_or_answer():
+    handout = (ROOT / "docs" / "study" / "HANDOUT.md").read_text(encoding="utf-8")
+    key = json.loads((ROOT / "docs" / "study" / "key.json").read_text(encoding="utf-8"))
+    flat = " ".join(handout.replace("*", "").split())
+    assert "at least 5 different phone numbers" in flat and "first reported" in flat
+    for t in key["tasks"]:
+        assert t["range"] not in handout.replace("-", "")
+        if "number" in t:
+            assert t["number"] not in handout.replace("-", "")

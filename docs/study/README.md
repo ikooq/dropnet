@@ -11,6 +11,7 @@ what you do.
    - open `A-complaints.csv` and `A-holders.csv` in a spreadsheet (Excel, LibreOffice or Google Sheets), each in its
      own tab or window;
    - open https://ikooq.github.io/dropnet/ in a browser and wait until the page has fully loaded;
+   - print [HANDOUT.md](HANDOUT.md) for the participant (definitions and answer format, no tasks);
    - print or show [TASKS.md](TASKS.md), one question at a time (cover the others). **Never show `key.json`.**
 3. Have [SHEET.md](SHEET.md) printed or open for yourself, and a clock with seconds.
 
@@ -18,7 +19,7 @@ what you do.
 
 1. Say: *"This is a test of a tool, not of you. I record only your participant number, times and answers, nothing
    about you. You can stop at any time. Is that OK?"* Continue only after a clear yes.
-2. Read the three definitions from the Tasks section of [PROTOCOL.md](PROTOCOL.md) aloud and leave them in view.
+2. Give them [HANDOUT.md](HANDOUT.md), read the three definitions aloud, and leave the sheet in view.
 3. Follow the participant's row in the order table of [SHEET.md](SHEET.md):
    - first condition: say which one (A, the spreadsheets; B, the Dropnet page), do the warm-up with 866-771-6581
      (help freely, nothing is recorded), then the three tasks;

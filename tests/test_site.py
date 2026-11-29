@@ -44,11 +44,35 @@ def test_export_marks_spoofed_numbers(tmp_path):
 def test_site_files_exist():
     root = Path(__file__).resolve().parent.parent / "docs"
     html = (root / "index.html").read_text(encoding="utf-8")
-    assert "@relate/relate-wasm@1.0.1/relate.js" in (root / "app.js").read_text(encoding="utf-8")
     assert "data/graph.json" in (root / "app.js").read_text(encoding="utf-8")
     assert '"data/carriers.json?v=" + DATA_V' in (root / "app.js").read_text(encoding="utf-8")
     assert "Who holds flagged ranges" in html
     assert "<title>" in html
+
+
+def test_public_graph_has_a_worker_and_independent_lookup():
+    root = site.SITE_DATA.parent.parent
+    app = (root / "app.js").read_text(encoding="utf-8")
+    worker = (root / "graph-worker.js").read_text(encoding="utf-8")
+    html = (root / "index.html").read_text(encoding="utf-8")
+    assert 'new Worker(new URL("graph-worker.js' in app and 'type: "module"' in app
+    assert 'worker.postMessage({ id, type, ...values })' in app
+    assert "db.execute(" not in app
+    assert "@relate/relate-wasm@1.0.1/relate.js" in worker and "db.execute(" in worker
+    assert 'id="engine" role="status">Loading the graph…' in html
+    graph = json.loads(site.SITE_DATA.read_text(encoding="utf-8"))
+    assert graph["caution"] in html.split('<template id="lookup-caution">', 1)[1]
+
+
+def test_fixed_lookup_preview_matches_full_index(tmp_path):
+    lines = site.LOOKUP.read_text(encoding="utf-8").splitlines()
+    preview_path = site.LOOKUP.with_name("lookup-preview.txt")
+    checked_in = preview_path.read_text(encoding="utf-8").splitlines()
+    site.write_lookup_preview(tmp_path / "lookup.txt", lines)
+    assert checked_in == (tmp_path / preview_path.name).read_text(encoding="utf-8").splitlines()
+    assert checked_in[0] == lines[0]
+    assert "7719990716 3 p" in checked_in
+    assert preview_path.stat().st_size < 16_384
 
 
 def test_export_adds_numbering_walkthrough_below_top_cutoff(tmp_path):
@@ -108,7 +132,7 @@ def test_public_demo_keeps_lookup_accessible_and_loads_font_locally():
     assert 'id="return-lookup">Back to number result' in html
     assert 'role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"' in html
     assert 'href="data/archivo-latin.woff2" as="font"' in html
-    assert '<script defer src="https://cdn.jsdelivr.net/npm/cytoscape' in html
+    assert "cytoscape.min.js" not in html  # the renderer loads when the graph is first opened
     assert (docs / "data" / "archivo-latin.woff2").read_bytes().startswith(b"wOF2")
     assert "SIL OPEN FONT LICENSE" in (docs / "data" / "archivo-LICENSE.txt").read_text(encoding="utf-8")
 

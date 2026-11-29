@@ -157,13 +157,13 @@ async function loadReal() {
   try { s = await api("api/ftc/summary"); } catch (e) {
     $("#real-lede").textContent = e.message; return false;
   }
-  const stats = [["FTC reports", s.reports], ["reported numbers", s.numbers], ["number pools", s.campaigns.pool || 0]];
+  const stats = [["FTC reports", s.reports], ["reported numbers", s.numbers], ["flagged ranges", s.campaigns.pool || 0]];
   $("#stats").innerHTML = stats.map(([label, count]) => `<div class="stat"><b>${count.toLocaleString()}</b><span>${label}</span></div>`).join("");
   $("#real-lede").innerHTML = `<b>${s.reports.toLocaleString()}</b> real complaints about unwanted calls, filed with the US
     Federal Trade Commission between ${esc(s.first_day)} and ${esc(s.last_day)}, live in one Relate file. Most reported numbers appeared only once; ranges offer another way to explore patterns.`;
   $("#real-kpis").innerHTML = [[s.reports.toLocaleString(), "reports"], [s.numbers.toLocaleString(), "reported numbers"],
     [pct(s.single_report_numbers_share), "numbers reported only once"], [pct(s.neighbor_share), "area codes match"],
-    [(s.campaigns.pool || 0).toLocaleString(), "number pools found"]].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+    [(s.campaigns.pool || 0).toLocaleString(), "flagged ranges found"]].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
   const ev = s.eval;
   if (ev) {
     ftcSplit = ev.split_day;
@@ -172,9 +172,9 @@ async function loadReal() {
       scored on the ${ev.test_reports.toLocaleString()} reports that came after. Share of later-filed reports matching each rule set (not necessarily calls after the split):`;
     $("#eval-bars").innerHTML = hbar(`Block every number ever reported (${ev.blocklist_all_seen.rules.toLocaleString()} rules)`, ev.blocklist_all_seen.coverage, max)
       + hbar(`Blocklist: numbers with ≥2 reports (${ev.baseline.rules.toLocaleString()})`, ev.baseline.coverage, max)
-      + (ev.dropnet_geographic ? hbar(`<b>Dropnet</b>, geographic pool blocks only (+${ev.dropnet_geographic.block_rules.toLocaleString()})`, ev.dropnet_geographic.coverage, max, true) : "")
+      + (ev.dropnet_geographic ? hbar(`<b>Dropnet</b>, flagged geographic ranges only (+${ev.dropnet_geographic.block_rules.toLocaleString()})`, ev.dropnet_geographic.coverage, max, true) : "")
       + (ev.naive_geographic ? hbar(`Naive: same number of geographic ranges`, ev.naive_geographic.coverage, max) : "")
-      + hbar(`<b>Dropnet</b>, all pool blocks incl. toll-free (+${ev.dropnet.block_rules.toLocaleString()})`, ev.dropnet.coverage, max, true)
+      + hbar(`<b>Dropnet</b>, all flagged ranges incl. toll-free (+${ev.dropnet.block_rules.toLocaleString()})`, ev.dropnet.coverage, max, true)
       + `<p class="muted">${ev.dropnet.new_numbers_caught.toLocaleString()} matching reports involved numbers absent from training. The price: a
         block rule can affect up to 10,000 possible numbers in its range (${(ev.dropnet.numbers_blocked / 1e6).toFixed(1)} M numbers vs
         ${ev.baseline.numbers_blocked.toLocaleString()} for the blocklist), and toll-free ranges are shared by many businesses — legitimate-call impact is unknown.</p>`;
@@ -191,14 +191,14 @@ async function loadReal() {
     const n = nets[0];
     $("#net-panel").style.display = "";
     $("#net-panel").innerHTML = `<h2>${n.pools} ranges with related complaint patterns</h2>
-      <p class="muted">Reports share consumer area codes, filing days and categories at least 10 times per pair. This does not prove a common operator. Read straight off the graph: Pool → Block → Number → Report → AreaCode ← Report ← … ← Pool.</p>
+      <p class="muted">Reports share consumer area codes, filing days and categories at least 10 times per pair. This does not prove a common operator. The graph connects the flagged ranges through their numbers, reports and consumer area codes.</p>
       <p><b>${n.reports.toLocaleString()}</b> reports · <b>${(n.numbers || 0).toLocaleString()}</b> reported numbers</p>
       <div class="whatif-pick">${n.members.map((m) => `<label data-id="${esc(m.id)}" style="cursor:pointer">${esc(m.id.replace("POOL-", ""))} · ${m.reports.toLocaleString()}</label>`).join("")}</div>`;
     $("#net-panel").querySelectorAll("label[data-id]").forEach((l) => l.addEventListener("click", () => openFtc(l.dataset.id)));
   }
   ftcCampaigns = await api("api/ftc/campaigns?limit=40&kind=pool");
   $("#ftc-list").innerHTML = ftcCampaigns.map((c) => `<button class="camp-card" data-id="${esc(c.id)}">
-    <div class="id">${esc(c.id.replace("POOL-", "Pool "))}</div>
+    <div class="id">${esc(fmtRange(c.id.replace("POOL-", "")))}-xxxx</div>
     <div class="meta">${c.numbers} numbers · ${c.reports.toLocaleString()} reports · ${c.states} states</div>
     <div class="meta">${esc((c.subjects || []).join(", "))}${c.toll_free ? " · toll-free" : ""}</div></button>`).join("");
   $("#ftc-list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openFtc(b.dataset.id)));
@@ -341,14 +341,14 @@ async function assess(number) {
     return;
   }
   if (request !== latestAssessment) return;
-  const label = { likely_spoofed: "Area-code match", pool: "Part of a number pool", repeat: "Repeatedly reported", single: "Reported", unknown: "Not in the reports" }[a.verdict];
+  const label = { likely_spoofed: "Area-code match", pool: "In a range with concentrated complaints", repeat: "Repeatedly reported", single: "Reported", unknown: "Not in the reports" }[a.verdict];
   $("#num-out").innerHTML = `<p class="verdict ${a.verdict}">${label}</p>` + (a.reports ? `<p>${a.reports.toLocaleString()} reports ·
     ${a.states} ${a.states === 1 ? "state" : "states"} · ${esc((a.subjects || []).join(", "))} · ${pct(a.neighbor_share)} area-code match · block ${esc(a.block)} has
-    ${a.block_numbers} reported numbers meeting pool criteria · ${esc(a.first_day)} → ${esc(a.last_day)}</p>` +
+    ${a.block_numbers} reported numbers meeting the flagging criteria · ${esc(a.first_day)} → ${esc(a.last_day)}</p>` +
     (a.repeated_number_signal ? `<p>This number appears in at least 3 complaints. Repeated reports are a lead for review, not proof of wrongdoing or independent callers.</p>` : "") +
     (a.date_quality?.call_after_filing ? `<div class="caution">Date warning: ${a.date_quality.call_after_filing} complaint(s) report a call date later than the filing date. Source values are unchanged; the cause is unknown.<ul>${a.date_quality.examples.map(x => `<li>Report ${esc(x.report_id)}: filed ${esc(x.filing_date)}, reported call ${esc(x.reported_call_date)}</li>`).join("")}</ul>Showing up to five examples.</div>` : "") +
     (a.date_quality && (a.date_quality.missing || a.date_quality.invalid) ? `<div class="caution">Date check unavailable for ${a.date_quality.missing} missing and ${a.date_quality.invalid} invalid date pair(s).</div>` : "") :
-    a.in_pool_range ? `<p>No reports for this number in the loaded window; its range contains ${a.block_numbers} reported numbers meeting the pool criteria. This does not establish who called.</p>` : "")
+    a.in_pool_range ? `<p>No reports for this number in the loaded window. Its range contains ${a.block_numbers} reported numbers meeting the flagging criteria. This does not establish who called.</p>` : "")
     + numberingEvidence(a.holder)
     + (a.pool_campaign_id ? `<div class="range-links"><button type="button" data-range-campaign="${esc(a.pool_campaign_id)}">Open range ${esc(fmtRange(a.block))} in graph</button><span class="muted" role="status"></span></div>` : "")
     + `<div class="caution">${esc(a.caution)}</div>`;

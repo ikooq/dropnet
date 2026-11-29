@@ -1,6 +1,4 @@
 // Dropnet live demo: real FTC reports in an in-memory Relate database (WebAssembly), no server.
-const WASM_URL = "https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.0.1/relate.js";
-
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x) => `${(100 * x).toFixed(1)}%`;
@@ -16,13 +14,9 @@ const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == nu
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 18;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 19;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let db, data, cy, graphReady, lookupTrip;
-const graphData = fetch("data/graph.json?v=" + DATA_V).then(async (response) => {
-  if (!response.ok) throw new Error(`Graph request failed: ${response.status}`);
-  data = await response.json();
-});
+let data, cy, graphReady, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
 
 function updateReturnControls(id) {
   $(".graph-navigation").hidden = !lookupTrip;
@@ -45,10 +39,56 @@ function scrollToSection(id) {
   if (location.hash === `#${id}` && section && !section.hidden) section.scrollIntoView();
 }
 
-function q(cypher, params) {
-  const r = JSON.parse(db.execute(cypher, params ? JSON.stringify(params) : null));
-  if (r.error) throw new Error(r.error);
-  return r.rows;
+function startGraph() {
+  const worker = new Worker(new URL("graph-worker.js?v=1", import.meta.url), { type: "module" });
+  const pending = new Map();
+  let nextId = 0, failure;
+  worker.addEventListener("message", ({ data: reply }) => {
+    if (reply.type === "metadata") {
+      data = reply.metadata;
+      renderStatic();
+      renderEarly();
+      scrollToSection("early");
+      scrollToSection("prereg");
+      return;
+    }
+    const request = pending.get(reply.id);
+    if (!request) return;
+    pending.delete(reply.id);
+    if (reply.error) request.reject(new Error(reply.error));
+    else request.resolve(reply.value);
+  });
+  worker.addEventListener("error", (event) => {
+    failure = new Error(event.message || "The graph worker stopped.");
+    for (const { reject } of pending.values()) reject(failure);
+    pending.clear();
+  });
+  requestGraph = (type, values) => new Promise((resolve, reject) => {
+    if (failure) { reject(failure); return; }
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, type, ...values });
+  });
+  return requestGraph("build", { url: new URL(`data/graph.json?v=${DATA_V}`, location.href).href });
+}
+
+async function q(cypher, params) {
+  await graphReady;
+  return requestGraph("query", { cypher, params });
+}
+
+function loadRenderer() {
+  return renderer ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js";
+    script.addEventListener("load", () => resolve(window.cytoscape), { once: true });
+    script.addEventListener("error", () => {
+      renderer = null;
+      script.remove();
+      reject(new Error("The graph viewer couldn't load. Try opening the range again."));
+    }, { once: true });
+    document.head.append(script);
+  });
 }
 function hbar(label, value, max, ours) {
   return `<div class="hbar ${ours ? "ours" : ""}"><span>${label}</span><div class="track"><div class="fill"
@@ -170,21 +210,6 @@ async function renderPrereg() {
   scrollToSection("prereg");
 }
 
-function loadNumbering() {
-  const { holders, subblocks } = data.numbering;
-  const carriers = [...new Map([...holders, ...subblocks].map((row) => [row.ocn, row])).values()];
-  const groups = [...new Set(carriers.map((row) => row.carrier))];
-  q("UNWIND $groups AS name CREATE (:CarrierGroup {name: name})", { groups });
-  q(`UNWIND $carriers AS c MATCH (g:CarrierGroup {name: c.carrier})
-     CREATE (:Carrier {ocn: c.ocn})-[:PART_OF]->(g)`, { carriers });
-  q(`UNWIND $holders AS h MATCH (b:Block {npa_nxx: h.block}), (c:Carrier {ocn: h.ocn})
-     CREATE (b)-[:HELD_BY]->(c)`, { holders });
-  q(`UNWIND $subblocks AS s MATCH (b:Block {npa_nxx: s.block}), (c:Carrier {ocn: s.ocn})
-     CREATE (sub:SubBlock {id: s.subblock})-[:PART_OF]->(b), (sub)-[:ASSIGNED_TO]->(c)
-     WITH sub, b MATCH (n:Number)-[:IN_BLOCK]->(b) WHERE n.number STARTS WITH sub.id
-     CREATE (n)-[:IN_SUBBLOCK]->(sub)`, { subblocks });
-}
-
 const NUMBERING_QUERY = `MATCH (b:Block {npa_nxx: $block})<-[:USES_BLOCK]-(pool:Pool)
 OPTIONAL MATCH (b)-[:HELD_BY]->(c:Carrier)-[:PART_OF]->(g:CarrierGroup)
 OPTIONAL MATCH (b)<-[:PART_OF]-(s:SubBlock {id: $subblock})
@@ -235,39 +260,7 @@ function renderNumbering(target, block, matches, subblock = "") {
   target.append(panel);
 }
 
-function loadGraph() {
-  const t0 = performance.now();
-  // Matching a node by property per row costs ~0.5 ms in WASM (11 s for 26k edges). Instead every node gets an
-  // index, the nodes are collected into lists once, and edges pick their endpoints with xs[i] — ~1 s in total.
-  const states = [], subjects = [], si = {}, ti = {}, eS = [], eT = [];
-  let k = 0;
-  const pools = data.pools.map(({ subjects: _s, nums, ...p }) => ({ ...p, nums: nums.map((n) => {
-    const i = k++;
-    for (const [s, c] of Object.entries(n.states)) { if (!(s in si)) { si[s] = states.length; states.push(s); } eS.push([i, si[s], c]); }
-    for (const [s, c] of Object.entries(n.subjects)) { if (!(s in ti)) { ti[s] = subjects.length; subjects.push(s); } eT.push([i, ti[s], c]); }
-    return { number: n.number, reports: n.reports, verdict: n.verdict, i };
-  }) }));
-  q(`UNWIND range(0, size($s) - 1) AS i CREATE (:State {name: $s[i], idx: i})`, { s: states });
-  q(`UNWIND range(0, size($s) - 1) AS i CREATE (:Subject {code: $s[i], idx: i})`, { s: subjects });
-  q(`UNWIND $pools AS p
-     CREATE (b:Block {npa_nxx: p.block})
-     CREATE (c:Pool {id: p.id, numbers: p.numbers, reports: p.reports, all_reports: p.all_reports, states: p.states, toll_free: p.toll_free,
-                     first_day: p.first_day, last_day: p.last_day})-[:USES_BLOCK]->(b)
-     WITH b, p UNWIND p.nums AS n
-     CREATE (:Number {number: n.number, reports: n.reports, verdict: n.verdict, idx: n.i})-[:IN_BLOCK]->(b)`, { pools });
-  for (const [label, rel, edges] of [["State", "CALLED_INTO", eS], ["Subject", "ABOUT", eT]]) {
-    q(`MATCH (x:Number) WITH x ORDER BY x.idx WITH collect(x) AS xs
-       MATCH (s:${label}) WITH xs, s ORDER BY s.idx WITH xs, collect(s) AS ss
-       UNWIND $e AS e WITH xs[e[0]] AS x, ss[e[1]] AS s, e[2] AS c CREATE (x)-[:${rel} {reports: c}]->(s)`, { e: edges });
-  }
-  loadNumbering();
-  const nodes = q("MATCH (n) RETURN count(n) AS nodes")[0].nodes;
-  const rels = q("MATCH ()-[r]->() RETURN count(r) AS rels")[0].rels;
-  const ms = Math.round(performance.now() - t0);
-  $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships${ms ? `, loaded in ${fmt(ms)} ms` : ""}`;
-}
-
-function renderNetworkAndWhatIf() {
+async function renderNetworkAndWhatIf() {
   const n = (data.networks || [])[0];
   if (n) {
     const el = $("#net-panel");
@@ -278,15 +271,18 @@ function renderNetworkAndWhatIf() {
       <ul class="chips">${n.members.map((m) => `<li><button data-id="${esc(m.id)}"><b>${esc(rangeOf(m.id.replace("POOL-", "")))}</b> ${flagReports(m.reports)}</button></li>`).join("")}</ul>`;
     el.querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => { openPool(b.dataset.id); $(".pools").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); }));
   }
-  const top = q("MATCH (c:Pool) RETURN c.id AS id, c.reports AS r ORDER BY r DESC LIMIT 12");
+  const top = await q("MATCH (c:Pool) RETURN c.id AS id, c.reports AS r ORDER BY r DESC LIMIT 12");
   $("#whatif").innerHTML = `<h2>What if a carrier had blocked these ranges?</h2>
     <p class="quiet">Pick ranges and count reports whose caller IDs match them. These are filing dates, not necessarily call dates. The count runs as Cypher on this page.</p>
     <ul class="chips">${top.map((c, i) => `<li><label><input type="checkbox" value="${esc(c.id)}" ${i < 3 ? "checked" : ""}> <b>${esc(rangeOf(c.id.replace("POOL-", "")))}</b></label></li>`).join("")}</ul>
     <button class="go small" id="wi-go">Count matching reports</button><div id="wi-out"></div>`;
-  $("#wi-go").addEventListener("click", () => {
+  $("#wi-go").addEventListener("click", async () => {
     const ids = [...document.querySelectorAll("#whatif input:checked")].map((x) => x.value);
-    const r = q(`MATCH (c:Pool) WHERE c.id IN $ids
-                 RETURN count(c) AS rules, sum(c.reports) AS reports, sum(c.numbers) AS numbers`, { ids })[0];
+    let r;
+    try {
+      [r] = await q(`MATCH (c:Pool) WHERE c.id IN $ids
+                    RETURN count(c) AS rules, sum(c.reports) AS reports, sum(c.numbers) AS numbers`, { ids });
+    } catch (error) { $("#wi-out").textContent = error.message; return; }
     $("#wi-out").innerHTML = r.rules ? `<p><b>${fmt(r.reports)}</b> eligible reports from <b>${fmt(r.numbers)}</b> different numbers
       matched ${r.rules} rule${r.rules === 1 ? "" : "s"}. A rule could affect up to ${fmt(r.rules * 10000)} numbers,
       some belonging to legitimate callers. Pool totals exclude area-code matches; this is not an estimate of all affected traffic.</p>`
@@ -294,32 +290,54 @@ function renderNetworkAndWhatIf() {
   });
 }
 
-function renderList() {
-  const pools = q("MATCH (c:Pool) RETURN c.id AS id, c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.toll_free AS tf ORDER BY reports DESC LIMIT 40");
+async function renderList() {
+  const pools = await q("MATCH (c:Pool) RETURN c.id AS id, c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.toll_free AS tf ORDER BY reports DESC LIMIT 40");
   $("#list").innerHTML = pools.map((c) => `<li><button class="camp-card" data-id="${esc(c.id)}"><div class="id">${esc(rangeOf(c.id.replace("POOL-", "")))}</div>
     <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
   $("#list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openPool(b.dataset.id)));
-  if (pools.length) openPool(pools[0].id);
+  if (!pools.length || latestGraphRequest) return;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    if (!latestGraphRequest) openPool(pools[0].id);
+  }, { rootMargin: "240px" });
+  observer.observe($(".pools"));
 }
 
-function openPool(id, focus = false) {
+async function openPool(id, focus = false) {
+  const request = ++latestGraphRequest, status = $("#graph-status");
+  const blk = id.replace("POOL-", "");
+  if (focus) status.textContent = "Loading range…";
+  let c, matches, nums, states, subj, cytoscape;
+  try {
+    [[c], matches, nums, states, subj, cytoscape] = await Promise.all([
+      q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id }),
+      numberingFor(blk),
+      q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number) RETURN b.npa_nxx AS b, n.number AS n, n.reports AS r`, { id }),
+      q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)-[r:CALLED_INTO]->(s:State)
+         RETURN n.number AS n, s.name AS s, r.reports AS c ORDER BY c DESC`, { id }),
+      q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)-[r:ABOUT]->(s:Subject)
+         RETURN n.number AS n, s.code AS s, r.reports AS c`, { id }),
+      loadRenderer(),
+    ]);
+    if (!c) throw new Error("This range is outside the browser graph slice.");
+  } catch (error) {
+    if (request === latestGraphRequest) status.textContent = error.message;
+    return;
+  }
+  if (request !== latestGraphRequest) return;
+  status.textContent = "";
   updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
-  const c = q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id })[0];
-  const blk = id.replace("POOL-", "");
   $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
     <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>`;
-  const matches = numberingFor(blk);
   const assignment = matches[0]?.ocn ? matches[0] : null;
   renderNumbering($("#graph-numbering"), blk, matches);
-  const nums = q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number) RETURN b.npa_nxx AS b, n.number AS n, n.reports AS r`, { id });
   nums.sort((a, b) => b.r - a.r || a.n.localeCompare(b.n));
   const displayedNums = nums.slice(0, 20);
   const displayedSet = new Set(displayedNums.map((x) => x.n));
-  const states = q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)-[r:CALLED_INTO]->(s:State)
-                    RETURN n.number AS n, s.name AS s, r.reports AS c ORDER BY c DESC`, { id }).filter((x) => displayedSet.has(x.n));
-  const subj = q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)-[r:ABOUT]->(s:Subject)
-                  RETURN n.number AS n, s.code AS s, r.reports AS c`, { id }).filter((x) => displayedSet.has(x.n));
+  states = states.filter((x) => displayedSet.has(x.n));
+  subj = subj.filter((x) => displayedSet.has(x.n));
   const topStates = new Set(Object.entries(states.reduce((m, x) => ((m[x.s] = (m[x.s] || 0) + x.c), m), {}))
      .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s]) => s));
   const topSubjects = new Set(Object.entries(subj.reduce((m, x) => ((m[x.s] = (m[x.s] || 0) + x.c), m), {}))
@@ -374,59 +392,60 @@ function openPool(id, focus = false) {
 }
 
 // ---- the hero: one number, and the 10,000-number range it belongs to ----
-// docs/data/lookup.txt: every reported number + every pool block (~1 MB gzipped), fetched once.
-let lookupPromise = null;
+// The same small preview is fetched for everyone. The full lookup always uses one fixed URL.
+const PREVIEW_BLOCKS = new Set(["771999", "866771", "365826"]);
+const previewLookup = fetchLookup("lookup-preview.txt").catch(() => null);
+let fullLookup;
 const totalReports = (rows) => rows.reduce((sum, [, r]) => sum + r.reports, 0);
-function loadLookup() {
-  return lookupPromise ??= fetch("data/lookup.txt?v=" + DATA_V).then((r) => {
-    if (!r.ok) throw new Error(`Lookup request failed: ${r.status}`);
-    return r.text();
-  }).then((text) => {
-    const nums = new Map(), blocks = new Map(), byBlock = new Map();
-    let span = "";
-    for (const line of text.split(/\r?\n/)) {
-      if (!line) continue;
-      if (line[0] === "#") { const [a, b] = line.split(" ").slice(4, 6); span = `${day(a)} and ${day(b, true)}`; continue; }
-      const p = line.split(" ");
-      if (p[0] === "B") { blocks.set(p[1], { numbers: +p[2], reports: +p[3] }); continue; }
-      const rec = { reports: +p[1], code: p[2] };
-      nums.set(p[0], rec);
-      const b = p[0].slice(0, 6);
-      if (!byBlock.has(b)) byBlock.set(b, []);
-      byBlock.get(b).push([+p[0].slice(6), rec]);
-    }
-    if (!span || nums.size === 0) throw new Error("Lookup data is empty or invalid");
-    return { nums, blocks, byBlock, span };
-  }).catch((error) => {
-    lookupPromise = null;
+async function fetchLookup(file) {
+  const response = await fetch(`data/${file}?v=${DATA_V}`);
+  if (!response.ok) throw new Error(`Lookup request failed: ${response.status}`);
+  const text = await response.text();
+  const header = text.match(/^# dropnet lookup v1 (\d{4}-\d{2}-\d{2}) (\d{4}-\d{2}-\d{2}) /);
+  if (!header) throw new Error("Lookup data is empty or invalid");
+  return { text, first: header[1], last: header[2] };
+}
+
+async function loadLookup(block) {
+  let source = PREVIEW_BLOCKS.has(block) && await previewLookup;
+  if (!source) source = await (fullLookup ??= fetchLookup("lookup.txt").catch((error) => {
+    fullLookup = null;
     throw error;
-  });
+  }));
+  // Decode only the selected prefix rather than constructing 250,000 records on the UI thread.
+  const flag = source.text.match(new RegExp(`^B ${block} (\\d+) (\\d+)\\r?$`, "m"));
+  const rows = Array.from(source.text.matchAll(new RegExp(`^${block}(\\d{4}) (\\d+) ([spr1])\\r?$`, "gm")),
+    ([, suffix, reports, code]) => [+suffix, { reports: +reports, code }]);
+  return { rows, blockInfo: flag ? { numbers: +flag[1], reports: +flag[2] } : null,
+    first: source.first, last: source.last, span: `${day(source.first)} and ${day(source.last, true)}` };
 }
 
 let dateQualityPromise = null;
-function loadDateQuality() {
+function loadDateQuality(first, last) {
   return dateQualityPromise ??= fetch("data/date-quality.json?v=" + DATA_V).then((r) => {
     if (!r.ok) throw new Error(`Date quality request failed: ${r.status}`);
     return r.json();
   }).then((d) => {
-    if (!d.issues || d.reports !== data.summary.reports || d.first_day !== data.summary.first_day || d.last_day !== data.summary.last_day)
+    if (!d.issues || d.first_day !== first || d.last_day !== last || (data && d.reports !== data.summary.reports))
       throw new Error("Date quality data does not match the graph snapshot");
     return d.issues;
   }).catch((e) => { dateQualityPromise = null; throw e; });
 }
 
 const grid = { block: null, cells: null, focus: -1, animation: 0 };
-function drawGrid(L, block, focus, animate) {
+function drawGrid(rows, block, focus, animate) {
   const cv = $("#grid"), ctx = cv.getContext("2d"), N = 100, s = cv.width / N;
-  const rows = L.byBlock.get(block) || [];
   const animation = ++grid.animation;
   grid.block = block; grid.focus = focus;
   grid.cells = new Map(rows.map(([i, r]) => [i, r]));
   const col = { rep: css("--signal"), spoof: css("--clear"), dim: css("--dim"), paper: css("--paper"), ink: css("--ink") };
   const paintBase = () => {
-    ctx.fillStyle = col.paper; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = col.dim;
-    for (let i = 0; i < N * N; i++) ctx.fillRect((i % N) * s, Math.floor(i / N) * s, s - 1, s - 1);
+    ctx.fillStyle = col.dim; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = col.paper;
+    for (let i = 1; i <= N; i++) {
+      ctx.fillRect(i * s - 1, 0, 1, cv.height);
+      ctx.fillRect(0, i * s - 1, cv.width, 1);
+    }
   };
   const paint = (upto) => {
     for (let k = 0; k < upto; k++) {
@@ -454,7 +473,7 @@ function drawGrid(L, block, focus, animate) {
 }
 
 function caption(L, block) {
-  const rows = L.byBlock.get(block) || [], b = L.blocks.get(block);
+  const { rows, blockInfo: b } = L;
   const reported = rows.length, spoof = rows.filter(([, r]) => r.code === "s").length;
   $("#grid-cap").innerHTML = reported
     ? `<b>${esc(rangeOf(block))}</b>: ${reported === 1 ? "1 of its 10,000 numbers was" : `${fmt(reported)} of its 10,000 numbers were`}
@@ -472,86 +491,107 @@ const VERDICT = {
 let latestLookup = 0;
 const resultFragment = (number) => `#n=${number}`;
 const sharedNumber = () => /^#n=([2-9]\d{9})$/.exec(location.hash)?.[1];
+function renderDateQuality(target, issue) {
+  if (!issue) {
+    target.innerHTML = '<p class="quiet">No date inconsistencies or missing dates were found for this number in the loaded snapshot.</p>';
+    return;
+  }
+  let html = "";
+  if (issue.call_after_filing) {
+    html += `<div class="caution">Date warning: ${fmt(issue.call_after_filing)} complaint(s) have a reported call date later than filing. Source values are unchanged; cause unknown.<ul>${issue.examples.map((x) => `<li>Report ${esc(x.report_id)}: filed ${esc(x.filing_date)}, reported call ${esc(x.reported_call_date)}</li>`).join("")}</ul>Showing up to five examples.</div>`;
+  }
+  if (issue.missing || issue.invalid) html += `<div class="caution">Date check unavailable for ${fmt(issue.missing)} missing and ${fmt(issue.invalid)} invalid date pair(s).</div>`;
+  target.innerHTML = html;
+}
+
+function enrichLookup(n, L, hit) {
+  const range = n.slice(0, 6), subblock = n.slice(0, 7);
+  const dates = $("#lookup-dates"), prereg = $("#lookup-prereg"), numbering = $("#lookup-numbering");
+  if (hit) loadDateQuality(L.first, L.last).then((issues) => {
+    if (dates.isConnected) renderDateQuality(dates, issues[n]);
+  }).catch(() => {
+    if (dates.isConnected) dates.innerHTML = '<div class="caution">Date-quality check is unavailable. Do not assume the reported dates are consistent.</div>';
+  });
+  loadPredRanges().then((frozen) => {
+    if (prereg.isConnected && frozen.has(range)) prereg.innerHTML = '<p class="quiet">This range is on the list Dropnet froze on Nov 23 for its <a href="#prereg">pre-registered test</a>.</p>';
+  }).catch(() => { /* The frozen list is optional here. */ });
+  if (L.blockInfo) numberingFor(range, subblock).then((matches) => {
+    if (numbering.isConnected) renderNumbering(numbering, range, matches, subblock);
+  }).catch(() => {
+    if (numbering.isConnected) numbering.textContent = "The range graph is unavailable. The complaint lookup is still available.";
+  });
+  if (!hit && L.blockInfo) {
+    const context = $("#lookup-flagging-context");
+    const showContext = () => {
+      if (context.isConnected && data?.eval) context.textContent = ` In our test, ${fmt(data.eval.dropnet.new_numbers_caught)} later complaints involved numbers absent from the training reports.`;
+    };
+    if (data) showContext();
+    else graphReady.then(showContext, showContext);
+  }
+}
+
 async function check(raw, example = false) {
   const request = ++latestLookup;
   const n = String(raw).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  const status = $("#num-status"), output = $("#num-out");
   if (!example) {
     lookupTrip = null;
     updateReturnControls();
   }
-  const status = $("#num-status");
   if (!/^[2-9]\d{9}$/.test(n)) {
     status.textContent = "Enter a 10-digit US or Canadian number, like 866-771-6581.";
-    $("#num-out").textContent = status.textContent;
+    output.textContent = status.textContent;
     return;
   }
   if (!example) {
     $("#num-in").value = dash(n);
     history.replaceState(null, "", resultFragment(n));
     status.textContent = "Loading the complaint lookup…";
-    $("#num-out").innerHTML = `<p class="quiet">${status.textContent}</p>`;
+    output.textContent = status.textContent;
   }
+  const range = n.slice(0, 6);
   let L;
-  try { [L] = await Promise.all([loadLookup(), graphData]); } catch {
+  try { L = await loadLookup(range); } catch {
     if (request === latestLookup && !example) {
       status.textContent = "The list of reported numbers didn't load. Check your connection and try again.";
-      $("#num-out").textContent = status.textContent;
+      output.textContent = status.textContent;
     }
     return;
   }
   if (request !== latestLookup) return;
-  const hit = L.nums.get(n), block = L.blocks.get(n.slice(0, 6));
-  let dateIssues = null;
-  if (!example && hit) {
-    try { dateIssues = await loadDateQuality(); } catch { /* unavailable is not equivalent to no issues */ }
-    if (request !== latestLookup) return;
-  }
-  drawGrid(L, n.slice(0, 6), example ? -1 : +n.slice(6), true);
-  caption(L, n.slice(0, 6));
+  const focus = +n.slice(6), { rows, blockInfo: block } = L;
+  const hit = rows.find(([suffix]) => suffix === focus)?.[1];
+  drawGrid(rows, range, example ? -1 : focus, true);
+  caption(L, range);
   if (example) return;
-  let html;
+  let cls = "", title, explanation;
   if (hit) {
-    const [cls, title, why] = VERDICT[hit.code] || VERDICT["1"];
-    html = `<p class="verdict ${cls}">${title}</p><p>Reported ${fmt(hit.reports)} time${hit.reports > 1 ? "s" : ""} to the FTC between ${esc(L.span)}. ${why}</p>`;
+    const verdict = VERDICT[hit.code] || VERDICT["1"];
+    [cls, title] = verdict;
+    explanation = `Reported ${fmt(hit.reports)} time${hit.reports > 1 ? "s" : ""} to the FTC between ${esc(L.span)}. ${verdict[2]}`;
   } else if (block) {
-    html = `<p class="verdict pool">Not reported in this window, but its range has concentrated complaints</p><p>${fmt(block.numbers)} numbers from
-      ${esc(rangeOf(n.slice(0, 6)))} met the flagging criteria.${data.eval ? ` In our test, ${fmt(data.eval.dropnet.new_numbers_caught)} later complaints involved numbers absent from the training reports.` : ""}</p>`;
+    cls = "pool";
+    title = "Not reported in this window, but its range has concentrated complaints";
+    explanation = `${fmt(block.numbers)} numbers from ${esc(rangeOf(range))} met the flagging criteria.<span id="lookup-flagging-context"></span>`;
   } else {
-    const otherReported = (L.byBlock.get(n.slice(0, 6)) || []).length;
-    html = `<p class="verdict">No reports for this number in the loaded window</p><p class="quiet">Between ${esc(L.span)}. ${otherReported ? `${fmt(otherReported)} other number${otherReported === 1 ? "" : "s"} in this range ${otherReported === 1 ? "was" : "were"} reported, but the range does not meet the pool threshold. ` : "No numbers in this range were reported in the loaded window. "}That doesn't prove the call was safe.</p>`;
+    title = "No reports for this number in the loaded window";
+    explanation = `Between ${esc(L.span)}. ${rows.length ? `${fmt(rows.length)} other number${rows.length === 1 ? "" : "s"} in this range ${rows.length === 1 ? "was" : "were"} reported, but the range does not meet the flagging threshold. ` : "No numbers in this range were reported in the loaded window. "}That doesn't prove the call was safe.`;
   }
-  const range = n.slice(0, 6), rangeRows = L.byBlock.get(range) || [];
-  if (rangeRows.length) html += `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rangeRows), block?.reports)}.</p>`;
-  html += `<div id="lookup-numbering"></div>`;
-  if (hit) {
-    if (!dateIssues) html += `<div class="caution">Date-quality check is unavailable. Do not assume the reported dates are consistent.</div>`;
-    else {
-      const issue = dateIssues[n];
-      if (issue?.call_after_filing) html += `<div class="caution">Date warning: ${fmt(issue.call_after_filing)} complaint(s) have a reported call date later than filing. Source values are unchanged; cause unknown.<ul>${issue.examples.map((x) => `<li>Report ${esc(x.report_id)}: filed ${esc(x.filing_date)}, reported call ${esc(x.reported_call_date)}</li>`).join("")}</ul>Showing up to five examples.</div>`;
-      if (issue && (issue.missing || issue.invalid)) html += `<div class="caution">Date check unavailable for ${fmt(issue.missing)} missing and ${fmt(issue.invalid)} invalid date pair(s).</div>`;
-      if (!issue) html += `<p class="quiet">No date inconsistencies or missing dates were found for this number in the loaded snapshot.</p>`;
-    }
-  }
-  try {
-    const frozen = await loadPredRanges();
-    if (request !== latestLookup) return;
-    if (frozen.has(n.slice(0, 6))) html += `<p class="quiet">This range is on the list Dropnet froze on Nov 23 for its
-      <a href="#prereg">pre-registered test</a>.</p>`;
-  } catch { /* the frozen list is optional here */ }
-  if (request !== latestLookup) return;
-  $("#num-out").innerHTML = html + `<p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
-    <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`
-    + `<div class="caution">${esc(data.caution)}</div>`;
-  const verdict = $("#num-out .verdict").textContent;
-  status.textContent = `${dash(n)}. ${verdict}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
-  if (await graphReady && request === latestLookup) {
-    renderNumbering($("#lookup-numbering"), range, numberingFor(range, n.slice(0, 7)), n.slice(0, 7));
-  }
+  output.innerHTML = `<p class="verdict ${cls}">${title}</p><p>${explanation}</p>
+    ${rows.length ? `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rows), block?.reports)}.</p>` : ""}
+    <div id="lookup-numbering">${block ? '<p class="quiet" role="status">Loading the graph…</p>' : ""}</div>
+    <div id="lookup-dates">${hit ? '<p class="quiet">Checking reported dates…</p>' : ""}</div>
+    <div id="lookup-prereg"></div>
+    <p class="links"><a href="${resultFragment(n)}">Link to this result</a>, or
+    <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">report the call to the FTC</a>.</p>`;
+  output.append($("#lookup-caution").content.cloneNode(true));
+  status.textContent = `${dash(n)}. ${title}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
+  enrichLookup(n, L, hit);
 }
 $("#num-form").addEventListener("submit", (e) => { e.preventDefault(); check($("#num-in").value); });
 addEventListener("hashchange", () => {
   const shared = sharedNumber();
-  if (data && shared) check(shared);
+  if (shared) check(shared);
 });
 
 // hover and click on the range: every cell is a phone number
@@ -580,17 +620,24 @@ const QUERIES = [
 $("#q-samples").innerHTML = QUERIES.map(([l], i) => `<button data-i="${i}">${esc(l)}</button>`).join("");
 $("#q-samples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("#q-text").value = QUERIES[b.dataset.i][1]; run(); }));
 $("#q-text").value = QUERIES[0][1];
-function run() {
-  const t0 = performance.now();
+let latestQuery = 0;
+async function run() {
+  const request = ++latestQuery, t0 = performance.now();
+  $("#q-meta").textContent = "Running query…";
   try {
     if (/\b(CREATE|MERGE|DELETE|SET|REMOVE|DROP)\b/i.test($("#q-text").value)) throw new Error("This console only reads. Remove CREATE, MERGE, SET, DELETE, REMOVE or DROP and run it again.");
-    const rows = q($("#q-text").value);
+    const rows = await q($("#q-text").value);
+    if (request !== latestQuery) return;
     const cols = rows.length ? Object.keys(rows[0]) : [];
     $("#q-meta").textContent = `${rows.length} rows in ${(performance.now() - t0).toFixed(1)} ms`;
     $("#q-out").innerHTML = rows.length ? `<table class="grid"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>`
       + rows.map((r) => `<tr>${cols.map((c) => `<td>${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : r[c])}</td>`).join("")}</tr>`).join("")
       + "</tbody></table>" : `<p class="quiet">The query returned no rows.</p>`;
-  } catch (e) { $("#q-meta").textContent = ""; $("#q-out").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  } catch (e) {
+    if (request !== latestQuery) return;
+    $("#q-meta").textContent = "";
+    $("#q-out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
 }
 $("#q-go").addEventListener("click", run);
 
@@ -620,33 +667,27 @@ async function renderCarriers() {
   }
 }
 
-(async function boot() {
+function boot() {
   const url = new URL(location.href);
   const legacyNumber = url.searchParams.get("n");
   if (url.searchParams.has("n")) {
     url.searchParams.delete("n");
     history.replaceState(null, "", url);
   }
-  renderCarriers();
-  graphReady = Promise.all([graphData, import(WASM_URL)]).then(async ([, { default: init, RelateDb }]) => {
-    await init();
-    db = new RelateDb();
-    loadGraph();
-    renderList();
-    renderNetworkAndWhatIf();
-    run();
-    return true;
-  }).catch((e) => {
-    $("#engine").textContent = "Relate didn't start: " + e.message;
-    console.error(e);
-    return false;
+  graphReady = Promise.resolve().then(startGraph);
+  graphReady.then(({ nodes, rels, ms }) => {
+    $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, loaded in ${fmt(ms)} ms`;
+    if (!latestQuery) run();
+    return Promise.all([renderList(), renderNetworkAndWhatIf()]);
+  }).catch((error) => {
+    $("#engine").textContent = "Relate didn't start: " + error.message;
+    $("#graph-status").textContent = "The graph is unavailable. The number lookup still works.";
   });
-  await graphData;
-  renderStatic();
-  renderEarly();
-  scrollToSection("early");
+  renderCarriers();
   renderPrereg();
   const shared = sharedNumber() || legacyNumber;
   if (shared) check(shared);
   else if (!["#early", "#prereg"].includes(location.hash)) check("8667716581", true);
-})().catch((e) => { $("#engine").textContent = "Relate didn't start: " + e.message; console.error(e); });
+}
+
+boot();

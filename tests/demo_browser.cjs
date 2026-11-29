@@ -37,6 +37,9 @@ async function checkPath(page, steps) {
   steps.push("lookup");
   await checkHolders(page);
   steps.push("holders");
+  if (sameOriginOnly && !new URL(url).hash) {
+    assert.equal(await page.locator("#early-svg rect").count(), 0, "The below-fold timeline rendered during lookup");
+  }
   await openRange(page).click();
   await graphHeading(page, "771-999").waitFor();
   await page.locator("#ftc-graph canvas").first().waitFor();

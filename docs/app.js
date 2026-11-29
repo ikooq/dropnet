@@ -43,6 +43,15 @@ function scrollToSection(id) {
   if (location.hash === `#${id}` && section && !section.hidden) section.scrollIntoView();
 }
 
+function whenNear(element, show) {
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    show();
+  }, { rootMargin: "240px" });
+  observer.observe(element);
+}
+
 function showGraphFailure(message) {
   $("#engine").textContent = message;
   $("#graph-status").textContent = message;
@@ -79,7 +88,13 @@ function startGraph() {
       data = reply.metadata;
       renderLookupFlagDate();
       renderStatic();
-      renderEarly();
+      if (data.eval?.early_warning?.example) {
+        if (location.hash === "#early") renderEarly();
+        else {
+          $("#early").hidden = false;
+          whenNear($("#early"), renderEarly);
+        }
+      }
       scrollToSection("early");
       scrollToSection("prereg");
       return;
@@ -206,7 +221,10 @@ function renderEarly() {
   $("#early-show").onclick = () => { check(ex.block + "0000", true); $(".hero").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); };
 }
 let earlyResize;
-addEventListener("resize", () => { clearTimeout(earlyResize); earlyResize = setTimeout(() => data && renderEarly(), 200); });
+addEventListener("resize", () => {
+  clearTimeout(earlyResize);
+  if ($("#early-svg").hasChildNodes()) earlyResize = setTimeout(renderEarly, 200);
+});
 
 // the pre-registered forward test: frozen lists, fixed test set and pass marks; result shown once it exists
 let predRanges;
@@ -352,13 +370,7 @@ async function renderList() {
   $("#list").innerHTML = pools.map((c) => `<li><button class="camp-card" data-id="${esc(c.id)}"><div class="id">${esc(rangeOf(c.id.replace("POOL-", "")))}</div>
     <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
   $("#list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openPool(b.dataset.id)));
-  if (!pools.length || latestGraphRequest) return;
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    observer.disconnect();
-    if (!latestGraphRequest) openPool(pools[0].id);
-  }, { rootMargin: "240px" });
-  observer.observe($(".pools"));
+  if (pools.length && !latestGraphRequest) openPool(pools[0].id);
 }
 
 async function openPool(id, focus = false) {
@@ -800,8 +812,10 @@ function boot() {
   graphReady = Promise.resolve().then(startGraph);
   graphReady.then(({ nodes, rels, ms }) => {
     $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, loaded in ${fmt(ms)} ms`;
-    if (!latestQuery) run();
-    return Promise.all([renderList(), renderNetworkAndWhatIf()]);
+    const showError = () => { $("#graph-status").textContent = GRAPH_UNAVAILABLE; };
+    whenNear($("#whatif"), () => renderNetworkAndWhatIf().catch(showError));
+    whenNear($(".pools"), () => renderList().catch(showError));
+    whenNear($(".console"), () => { if (!latestQuery) run(); });
   }).catch((error) => {
     showGraphFailure(error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE);
   });

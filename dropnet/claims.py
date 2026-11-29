@@ -179,7 +179,66 @@ def placeholders(texts: dict[str, str]) -> list[str]:
             for key, text in texts.items() for ph in PLACEHOLDERS if ph in text]
 
 
-def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool = False) -> list[str]:
+LINKED = ("README", "EVIDENCE", "devpost")
+TARGET = re.compile(r"\]\(([^)\s]+)\)")          # every markdown link or image target: ](target)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+def _anchors(markdown: str) -> set[str]:
+    """GitHub's heading anchors: lower case, punctuation dropped, spaces to hyphens."""
+    out = set()
+    for line in markdown.splitlines():
+        if m := re.match(r"#{1,6}\s+(.*)", line):
+            out.add(re.sub(r"[^\w\- ]", "", m[1].strip().lower()).replace(" ", "-"))
+    return out
+
+
+def _fetch_status(url: str, timeout: float = 15) -> int | str:
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "dropnet-check-claims"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except Exception as e:  # noqa: BLE001 - DNS, timeout, TLS: report it as the reason
+        return type(e).__name__
+
+
+def link_problems(root: Path, texts: dict[str, str], online: bool, fetch=_fetch_status) -> list[str]:
+    """Every link in README, EVIDENCE and devpost: local files and #anchors offline; web pages only when `online`
+    (each URL once; links to a local server are skipped). Links inside HTML comments are not links."""
+    problems, seen = [], {}
+    for key in LINKED:
+        path = root / FILES[key]
+        text = COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), texts[key])  # keep line numbers
+        for m in TARGET.finditer(text):
+            target, line = m[1], text.count("\n", 0, m.start()) + 1
+            where = f"{FILES[key]}:{line}"
+            if target.startswith("mailto:"):
+                continue
+            if target.startswith(("http://", "https://")):
+                if not online or any(h in target.split("/")[2] for h in LOCAL_HOSTS):
+                    continue
+                url = target.split("#")[0]
+                if url not in seen:
+                    seen[url] = fetch(url)
+                if seen[url] != 200:
+                    problems.append(f"{where}: {target} answered {seen[url]}")
+                continue
+            file_part, _, anchor = target.partition("#")
+            dest = (path.parent / file_part).resolve() if file_part else path
+            if not dest.exists():
+                problems.append(f"{where}: {target} does not exist")
+            elif anchor and dest.suffix == ".md" and anchor.lower() not in _anchors(dest.read_text(encoding="utf-8")):
+                problems.append(f"{where}: {target} has no heading #{anchor}")
+    return problems
+
+
+def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool = False,
+          links: bool | None = None) -> list[str]:
     """Return a list of problems; empty means every claim matches the data."""
     root = Path(root)
     ev = json.loads((root / "data" / "ftc" / "eval.json").read_text(encoding="utf-8"))
@@ -243,6 +302,8 @@ def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool 
     problems += unmeasured_words(texts)
     if submission:
         problems += placeholders(texts)
+    if submission if links is None else links:  # links before submitting: local files, anchors and web pages
+        problems += link_problems(root, texts, online=submission)
     if graph:
         from . import store
         conn = store.open_store(root / "data" / "ftc.rl", read_only=True)

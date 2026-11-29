@@ -6,7 +6,8 @@ see [prediction/RUNBOOK.md](prediction/RUNBOOK.md).
 ## Before you open the form
 
 1. The video is under 2:00, uploaded (YouTube unlisted or Vimeo) and plays without signing in.
-2. Replace `VIDEO_LINK_BEFORE_SUBMITTING` with its link in `README.md` (the Video button) and `docs/devpost.md`.
+2. Replace the "Video: coming before Dec 9" badge and its `VIDEO_LINK_BEFORE_SUBMITTING` comment in `README.md`
+   with the linked badge the comment shows, and the same line in `docs/devpost.md` with the video URL.
 3. In `docs/devpost.md`, "AI-assisted development": keep the **Video** line only if you recorded the screen and the
    voice yourself. If any voice or footage was generated, say which; if there is no video, delete the line.
 4. If the forward test has been scored, its result sentence is in README, EVIDENCE and devpost (RUNBOOK step 4).

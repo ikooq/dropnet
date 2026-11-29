@@ -122,6 +122,17 @@ The full database, `data/ftc.rl`, contains the FTC snapshot and the matching US 
 
 - The local UI can rank OCNs by distinct flagged ranges and traverse from one range through its holder to related ranges. Shared assignment describes numbering administration. Portability and caller-ID spoofing limit attribution, and a rate center describes the numbering resource rather than the caller's location.
 
+## Agents and MCP
+
+`.mcp.json` starts Dropnet's read-only MCP tools (`assess_number`, `carriers`, `carrier_detail`, `ftc_campaigns`,
+`search_ranges`, `whatif_block`, `read_cypher`, ...) and `relate serve --mcp` on the same file. It needs the `dropnet`
+command on PATH, so start `claude` from the activated virtual environment. The Claude desktop app does not see the venv;
+add a local entry once:
+
+```bash
+claude mcp add --scope local dropnet -- <repo>/.venv/Scripts/python.exe -m dropnet mcp   # .venv/bin/python on macOS/Linux
+```
+
 ## Reproducibility and disclosure
 
 - `python -m dropnet ftc-build` rebuilds from the local FTC files. `--fetch` adds current reports. `python -m dropnet site` regenerates the browser data. `python -m pip install -e ".[dev]"` and `python -m pytest` run the tests.

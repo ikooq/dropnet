@@ -42,8 +42,10 @@ def test_a_missing_honest_comparison_is_reported(tmp_path):
     root = copy_project(tmp_path)
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8")
-    start = text.index("The gain comes from watching ranges")
-    readme.write_text(text[:start] + text[text.index("What Dropnet adds is the graph", start):], encoding="utf-8")
+    # drop the sentence that states the tie with the simple ranking
+    start = text.index("ranges picked simply by how many numbers")
+    end = text.index("**14.3%**.", start) + len("**14.3%**.")
+    readme.write_text(text[:start] + text[end:], encoding="utf-8")
     assert "README.md: missing 'equal budget (README)'" in claims.check(root)
 
 
@@ -117,18 +119,18 @@ def test_headlines_are_checked(tmp_path):
 def test_submission_mode_fails_on_the_video_placeholder(tmp_path):
     root = copy_project(tmp_path)
     assert claims.check(root) == []
-    assert claims.check(root, submission=True) == [
+    assert claims.check(root, submission=True, links=False) == [
         "README.md:13: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced",
         "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
     readme = root / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
                                                                  "https://youtu.be/example"), encoding="utf-8")
-    assert claims.check(root, submission=True) == [
+    assert claims.check(root, submission=True, links=False) == [
         "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
     devpost = root / "docs/devpost.md"
     devpost.write_text(devpost.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
                                                                    "https://youtu.be/example"), encoding="utf-8")
-    assert claims.check(root, submission=True) == []
+    assert claims.check(root, submission=True, links=False) == []
 
 
 def test_unmeasured_outcomes_are_reported(tmp_path):
@@ -151,3 +153,42 @@ def test_a_new_matched_holder_result_flags_every_stale_text(tmp_path):
     stale = {p.split(":")[0] for p in problems if "data says 1.50" in p}
     assert stale == {"README.md", "docs/EVIDENCE.md", "docs/devpost.md", "docs/img/architecture.svg"}
     assert any("matched holder row 2026-10-20" in p for p in problems)
+
+
+def test_real_docs_have_no_broken_local_links():
+    texts = {k: (ROOT / f).read_text(encoding="utf-8") for k, f in claims.FILES.items()}
+    assert claims.link_problems(ROOT, texts, online=False) == []
+
+
+def test_link_check_reports_file_and_line_and_skips_comments_and_local_servers(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "EVIDENCE.md").write_text("# Evidence\n\n## Who holds flagged ranges\n", encoding="utf-8")
+    (tmp_path / "docs" / "devpost.md").write_text("[ok](EVIDENCE.md#who-holds-flagged-ranges)\n", encoding="utf-8")
+    readme = ("# Dropnet\n"
+              "[ok](docs/EVIDENCE.md) [gone](docs/missing.md)\n"
+              "[bad anchor](docs/EVIDENCE.md#nowhere) [demo](https://example.org/demo/#n=1)\n"
+              "[again](https://example.org/demo/#early) [local](http://127.0.0.1:8000)\n"
+              "<!-- [hidden](https://example.org/hidden) -->\n"
+              "[dead](https://example.org/dead)\n")
+    (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+    texts = {k: (tmp_path / claims.FILES[k]).read_text(encoding="utf-8") for k in claims.LINKED}
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return 404 if url.endswith("/dead") else 200
+    problems = claims.link_problems(tmp_path, texts, online=True, fetch=fetch)
+    assert problems == ["README.md:2: docs/missing.md does not exist",
+                        "README.md:3: docs/EVIDENCE.md#nowhere has no heading #nowhere",
+                        "README.md:6: https://example.org/dead answered 404"]
+    assert calls == ["https://example.org/demo/", "https://example.org/dead"]  # once per URL, no comment, no localhost
+    assert claims.link_problems(tmp_path, texts, online=False, fetch=fetch) == problems[:2]
+
+
+def test_video_badge_is_not_a_link_until_the_video_exists():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    if "VIDEO_LINK_BEFORE_SUBMITTING" in readme:
+        line = next(x for x in readme.splitlines() if "VIDEO_LINK_BEFORE_SUBMITTING" in x)
+        visible = claims.COMMENT.sub("", line)
+        assert "Video" in visible and "](" in visible  # the badge image is there
+        assert not visible.startswith("[") and visible.count("](") == 1  # ...but it is not wrapped in a link

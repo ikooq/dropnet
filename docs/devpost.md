@@ -2,7 +2,7 @@
 
 **Tagline:** Scam reports arrive one at a time; the scams don't. Dropnet connects 296,273 FTC complaints to the number ranges behind them and to the carriers that hold those ranges, in one Relate graph.
 
-**Video:** VIDEO_LINK_BEFORE_SUBMITTING
+**Video:** coming before Dec 9<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace with the video URL -->
 
 **Demo:** https://ikooq.github.io/dropnet/ (try 771-999-0716)
 

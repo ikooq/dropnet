@@ -1,0 +1,137 @@
+{
+  "snapshot_sha256": "618e53de9a75ce6a1db7f48d2f01ebdc1d5f731fa171eec10cbf837910724a87",
+  "flag_threshold": 5,
+  "horizon_days": 7,
+  "top_holders": 10,
+  "min_held": 100,
+  "windows": [
+    {
+      "start": "2026-10-16",
+      "end_exclusive": "2026-10-23",
+      "candidates": 23677,
+      "candidates_flagged_later": 1024,
+      "budgets": [
+        {
+          "reviewed": 100,
+          "complaints_only": 80,
+          "with_holder": 81,
+          "replaced": 4,
+          "added_flagged_later": 4,
+          "displaced_flagged_later": 3
+        },
+        {
+          "reviewed": 500,
+          "complaints_only": 335,
+          "with_holder": 335,
+          "replaced": 1,
+          "added_flagged_later": 0,
+          "displaced_flagged_later": 0
+        },
+        {
+          "reviewed": 1000,
+          "complaints_only": 551,
+          "with_holder": 553,
+          "replaced": 9,
+          "added_flagged_later": 5,
+          "displaced_flagged_later": 3
+        }
+      ]
+    },
+    {
+      "start": "2026-10-23",
+      "end_exclusive": "2026-10-30",
+      "candidates": 43118,
+      "candidates_flagged_later": 949,
+      "budgets": [
+        {
+          "reviewed": 100,
+          "complaints_only": 58,
+          "with_holder": 59,
+          "replaced": 5,
+          "added_flagged_later": 4,
+          "displaced_flagged_later": 3
+        },
+        {
+          "reviewed": 500,
+          "complaints_only": 268,
+          "with_holder": 282,
+          "replaced": 78,
+          "added_flagged_later": 53,
+          "displaced_flagged_later": 39
+        },
+        {
+          "reviewed": 1000,
+          "complaints_only": 485,
+          "with_holder": 485,
+          "replaced": 7,
+          "added_flagged_later": 1,
+          "displaced_flagged_later": 1
+        }
+      ]
+    },
+    {
+      "start": "2026-10-30",
+      "end_exclusive": "2026-11-06",
+      "candidates": 57902,
+      "candidates_flagged_later": 1009,
+      "budgets": [
+        {
+          "reviewed": 100,
+          "complaints_only": 47,
+          "with_holder": 47,
+          "replaced": 6,
+          "added_flagged_later": 3,
+          "displaced_flagged_later": 3
+        },
+        {
+          "reviewed": 500,
+          "complaints_only": 219,
+          "with_holder": 221,
+          "replaced": 23,
+          "added_flagged_later": 12,
+          "displaced_flagged_later": 10
+        },
+        {
+          "reviewed": 1000,
+          "complaints_only": 449,
+          "with_holder": 442,
+          "replaced": 62,
+          "added_flagged_later": 29,
+          "displaced_flagged_later": 36
+        }
+      ]
+    },
+    {
+      "start": "2026-11-06",
+      "end_exclusive": "2026-11-13",
+      "candidates": 69053,
+      "candidates_flagged_later": 1082,
+      "budgets": [
+        {
+          "reviewed": 100,
+          "complaints_only": 33,
+          "with_holder": 33,
+          "replaced": 0,
+          "added_flagged_later": 0,
+          "displaced_flagged_later": 0
+        },
+        {
+          "reviewed": 500,
+          "complaints_only": 182,
+          "with_holder": 181,
+          "replaced": 24,
+          "added_flagged_later": 9,
+          "displaced_flagged_later": 10
+        },
+        {
+          "reviewed": 1000,
+          "complaints_only": 381,
+          "with_holder": 386,
+          "replaced": 76,
+          "added_flagged_later": 32,
+          "displaced_flagged_later": 27
+        }
+      ]
+    }
+  ]
+}

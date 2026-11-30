@@ -1,19 +1,29 @@
 # Dropnet
 
-![Checking 771-999-0716 in the browser demo: its range's holder and block assignee, the range graph, another range of the same holder, and the carrier table](docs/img/demo.gif)
-
-**Scam reports arrive one at a time; the scams don't.** Most numbers in FTC complaints are reported only once, so a
-list of numbers is always behind, but the six-digit number **ranges** behind them keep coming back.
+Dropnet helps an analyst decide which six-digit phone ranges to review. It links unverified FTC complaints to NANPA
+numbering assignments, then lets you follow a range through its holder to other flagged ranges.
 
 **Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
 14.5%, so the gain is from watching ranges, not from our ranking). What Dropnet adds is the graph: who holds each range,
 and which other flagged ranges share that holder.
 
-[![Try 771-999-0716 in the demo, no install](https://img.shields.io/badge/Try-771--999--0716-d9480f?style=for-the-badge)](https://ikooq.github.io/dropnet/#n=7719990716)
-![Video: coming before Dec 9](https://img.shields.io/badge/Video-coming_before_Dec_9-30363d?style=for-the-badge)<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace this badge with [![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](the video URL) -->
-[![Every result, its method and its limits](https://img.shields.io/badge/Evidence-methods_and_limits-30363d?style=for-the-badge)](docs/EVIDENCE.md)
+[**Check 771-999-0716 in the browser**](https://ikooq.github.io/dropnet/#n=7719990716) ·
+[Compare manual review budgets](https://ikooq.github.io/dropnet/triage/) · [Run locally](#run-locally)
 
-No install: the demo runs Relate in your browser. Or watch [range 365-826 being flagged before its numbers were reported](https://ikooq.github.io/dropnet/#early).
+![Video: coming before Dec 9](https://img.shields.io/badge/Video-coming_before_Dec_9-30363d?style=for-the-badge)<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace this badge with [![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](the video URL) -->
+
+### The one-minute walkthrough
+
+1. Check [771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716). See the complaint concentration and the distinct FRACTEL prefix and ONVOY thousand-number assignments.
+2. Open its range in the graph and follow OCN `965H` to `689-999`. Use the numbered complaint facts for manual review.
+3. Compare how many candidates were flagged the following week at the same review budget, with and without using the holder to break exact ties. [Replay method and results](docs/EVIDENCE.md#review-budget-replay)
+
+<details>
+<summary>Preview the walkthrough</summary>
+
+![Checking 771-999-0716 in the browser demo and following its holder to a second range](docs/img/demo.gif)
+
+</details>
 
 ## What it found
 
@@ -85,8 +95,13 @@ python -m pip install -e .
 python -m dropnet serve
 ```
 
-On Windows, if `python` opens the Microsoft Store instead of running, use the Python launcher for the first line:
-`py -m venv .venv`. After activating the venv, `python` is the venv's own Python and the other lines work as written.
+Windows PowerShell can use the virtual environment directly, including when script activation is disabled:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m dropnet serve
+```
 
 Open [localhost:8000](http://127.0.0.1:8000). The page appears at once and the data about 10 seconds later (see the
 FAQ). Then:
@@ -106,6 +121,7 @@ first):
 ```bash
 python -m dropnet ftc-eval          # the hold-out table
 python -m dropnet check-claims      # the numbers in README, EVIDENCE, the submission and the diagram match it
+python -m scripts.review_queue --check docs/triage/results.json
 python -m pip install -e ".[dev]"   # required once before the tests: installs pytest
 python -m pytest
 ```

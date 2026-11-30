@@ -2,7 +2,10 @@
 import csv
 import importlib.util
 import json
+from collections import defaultdict
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("study", ROOT / "scripts" / "study.py")
@@ -44,6 +47,11 @@ def test_answers_are_marked_against_the_key_and_tolerate_formatting():
     assert not study.correct(t["T2"], "892D; Onvoy; 857-477")       # its own range is not "another" range
     assert not study.correct(t["T2"], "029F; Onvoy; 339-255")       # wrong OCN
     assert study.correct(t["T3"], "Yes") and not study.correct(t["T3"], "no")
+    assert study.correct(t["T6"], "No")
+    assert not study.correct(t["T6"], "timeout")
+    assert not study.correct(t["T6"], "don't know")
+    assert not study.correct(t["T1"], "unknown; 5")
+    assert not study.correct(t["T2"], "892D; ?; 339-255")
 
 
 def _results(path, rows):
@@ -73,10 +81,14 @@ def test_score_reports_accuracy_time_and_intervals_whatever_they_show(tmp_path):
     assert r["by_condition"]["B"]["accuracy"] == 1.0
     assert r["by_condition"]["A"]["median_seconds"] == 50 and r["by_condition"]["B"]["median_seconds"] == 30
     assert r["accuracy_by_type"]["holder"] == {"A": 0.0, "B": 1.0}
+    assert r["median_seconds_by_type"]["holder"] == {"A": 50, "B": 30}
+    study.validate_sessions(r["answers_marked"], KEY)
+    study.validate_sessions([m for m in r["answers_marked"] if m["type"] != "timing"], KEY)
     lo, hi = r["accuracy_difference_ci95"]
     assert lo <= round(1 - 8 / 12, 3) <= hi
     text = study.report(r)
     assert "4 participants" in text and "published whatever it shows" in text
+    assert "| Holder | 0% | 100% | 50 s | 30 s |" in text
     assert "points (bootstrap over participants)" in text
 
 
@@ -89,6 +101,23 @@ def test_a_worse_dropnet_is_reported_too(tmp_path):
     r = study.score(tmp_path / "results.csv", KEY, reps=50)
     assert r["by_condition"]["accuracy_difference_B_minus_A"] == -1.0
     assert r["by_condition"]["time_ratio_B_over_A"] == 4.5
+
+
+def test_timeout_is_wrong_and_uses_the_full_four_minutes(tmp_path):
+    path = tmp_path / "results.csv"
+    _results(path, [{"participant": "P1", "task": "T6", "condition": "B", "start": "10:00:00",
+                     "end": "10:03:59", "answer": "timeout", "confidence": "1"}])
+    result = study.score(path, KEY)
+    assert result["by_condition"]["B"]["accuracy"] == 0
+    assert result["by_condition"]["B"]["median_seconds"] == 240
+
+
+def test_incomplete_sessions_cannot_be_used_for_the_study_report():
+    with pytest.raises(ValueError, match="3 to 5 complete"):
+        study.validate_sessions([], KEY)
+    rows = [{"participant": f"P{p}", "task": "T1", "condition": "A", "type": "range"} for p in (1, 2, 3)]
+    with pytest.raises(ValueError, match="missing, duplicate or incorrectly assigned"):
+        study.validate_sessions(rows, KEY)
 
 
 def test_demo_support_is_checked_against_the_demo_data(tmp_path):
@@ -125,6 +154,40 @@ def test_protocol_states_the_numbers_of_the_published_kit():
     assert ranges[0] == ranges[1] or ranges[0]["flagged"] == ranges[1]["flagged"]
     with (ROOT / "docs" / "study" / "A-complaints.csv").open(encoding="utf-8") as f:
         assert sum(1 for _ in f) - 1 == key["export"]["complaints"] <= study.MAX_ROWS
+
+
+def test_all_study_answers_can_be_reconstructed_from_the_spreadsheets():
+    directory = ROOT / "docs" / "study"
+    key = json.loads((directory / "key.json").read_text(encoding="utf-8"))
+    first_seen = defaultdict(dict)
+    eligible = defaultdict(dict)
+    with (directory / "A-complaints.csv").open(encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            number = row["Company_Phone_Number"]
+            prefix = number[:6]
+            day = row["Created_Date"]
+            first_seen[prefix][number] = min(day, first_seen[prefix].get(number, day))
+            if number[:3] != row["Consumer_Area_Code"]:
+                eligible[prefix][number] = min(day, eligible[prefix].get(number, day))
+    with (directory / "A-holders.csv").open(encoding="utf-8", newline="") as file:
+        holders = {row["NPA_NXX"]: (row["OCN"], row["Company"]) for row in csv.DictReader(file)}
+    flagged = {prefix: sorted(days.values())[study.MIN_NUMBERS - 1]
+               for prefix, days in eligible.items() if len(days) >= study.MIN_NUMBERS}
+    for task in key["tasks"]:
+        prefix, answer = task["range"], task["answer"]
+        if task["type"] == "range":
+            assert {"flagged": prefix in flagged, "numbers": len(first_seen[prefix])} == answer
+        elif task["type"] == "holder":
+            assert holders[prefix] == (answer["ocn"], answer["company"])
+            others = {peer for peer, (ocn, _) in holders.items() if peer != prefix and peer in flagged
+                      and ocn == answer["ocn"]}
+            assert others == set(answer["other_flagged_ranges"])
+        else:
+            assert flagged[prefix] == answer["flag_day"]
+            after = sum(day > flagged[prefix] for day in first_seen[prefix].values())
+            total = len(first_seen[prefix])
+            assert (2 * after > total) == answer["flagged_before_most"]
+            assert round(after / total, 3) == answer["share_after_flag"]
 
 
 def test_handout_has_the_definitions_but_no_task_or_answer():

@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MIN_NUMBERS = 5          # Dropnet's rule: a range is flagged with 5 distinct numbers from non-matching area codes
 MAX_ROWS = 50_000        # condition A export
+TASK_LIMIT_SECONDS = 240
 TYPES = ("range", "holder", "timing")
 CONDITIONS = ("A", "B")
 QUESTIONS = {
@@ -267,22 +268,28 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def _yes_no(answer: str) -> bool | None:
+    return {"yes": True, "y": True, "true": True,
+            "no": False, "n": False, "false": False}.get(_norm(answer))
+
+
 def correct(task: dict, answer: str) -> bool:
     parts = [p.strip() for p in re.split(r"[;\n]", answer or "") if p.strip()]
     a = task["answer"]
     if task["type"] == "range":
         if len(parts) < 2:
             return False
-        flagged = _norm(parts[0]) in ("yes", "y", "true")
+        flagged = _yes_no(parts[0])
         digits = re.sub(r"\D", "", parts[1])
         return flagged == a["flagged"] and digits != "" and int(digits) == a["numbers"]
     if task["type"] == "holder":
         if len(parts) < 3:
             return False
         others = {re.sub(r"\D", "", x) for x in a["other_flagged_ranges"]}
-        company_ok = _norm(a["company"]).startswith(_norm(parts[1])[:6]) if parts[1] else False
+        company = _norm(parts[1])
+        company_ok = bool(company) and _norm(a["company"]).startswith(company[:6])
         return (_norm(parts[0]) == _norm(a["ocn"]) and company_ok and re.sub(r"\D", "", parts[2]) in others)
-    return bool(parts) and (_norm(parts[0]) in ("yes", "y", "true")) == a["flagged_before_most"]
+    return bool(parts) and _yes_no(parts[0]) == a["flagged_before_most"]
 
 
 def _seconds(start: str, end: str) -> float:
@@ -295,13 +302,16 @@ def _seconds(start: str, end: str) -> float:
 
 def score(results: Path, key: dict, reps: int = 2000, seed: int = 0) -> dict:
     tasks = {t["id"]: t for t in key["tasks"]}
-    rows_ = list(csv.DictReader(results.open(encoding="utf-8")))
+    with results.open(encoding="utf-8-sig", newline="") as csv_file:
+        rows_ = list(csv.DictReader(csv_file))
     marked = []
     for r in rows_:
         t = tasks[r["task"].strip()]
+        timeout = _norm(r["answer"] or "") == "timeout"
         marked.append({"participant": r["participant"].strip(), "task": t["id"], "type": t["type"],
-                       "condition": r["condition"].strip().upper(), "correct": correct(t, r["answer"]),
-                       "seconds": _seconds(r["start"], r["end"]), "confidence": int(r["confidence"])})
+                       "condition": r["condition"].strip().upper(), "correct": not timeout and correct(t, r["answer"]),
+                       "seconds": TASK_LIMIT_SECONDS if timeout else _seconds(r["start"], r["end"]),
+                       "confidence": int(r["confidence"])})
     people = sorted({m["participant"] for m in marked})
 
     def summary(sample: list[str]) -> dict:
@@ -332,11 +342,37 @@ def score(results: Path, key: dict, reps: int = 2000, seed: int = 0) -> dict:
         xs = sorted(xs)
         return [round(xs[int(0.025 * len(xs))], 3), round(xs[int(0.975 * len(xs)) - 1], 3)] if xs else None
 
-    by_type = {t: {c: (lambda ms: round(sum(m["correct"] for m in ms) / len(ms), 3) if ms else None)(
-        [m for m in marked if m["type"] == t and m["condition"] == c]) for c in CONDITIONS} for t in TYPES}
+    by_type = {}
+    time_by_type = {}
+    for task_type in TYPES:
+        by_type[task_type] = {}
+        time_by_type[task_type] = {}
+        for condition in CONDITIONS:
+            matches = [m for m in marked if m["type"] == task_type and m["condition"] == condition]
+            by_type[task_type][condition] = round(sum(m["correct"] for m in matches) / len(matches), 3) if matches else None
+            time_by_type[task_type][condition] = statistics.median(m["seconds"] for m in matches) if matches else None
     return {"participants": len(people), "answers": len(marked), "by_condition": point,
             "accuracy_difference_ci95": ci(diffs), "time_ratio_ci95": ci(ratios), "accuracy_by_type": by_type,
-            "answers_marked": marked}
+            "median_seconds_by_type": time_by_type, "answers_marked": marked}
+
+
+def validate_sessions(marked: list[dict], key: dict) -> None:
+    """Check that an aggregate report uses complete pairs under the recorded study design."""
+    by_participant = defaultdict(list)
+    for row in marked:
+        by_participant[row["participant"]].append((row["task"], row["condition"]))
+    if not 3 <= len(by_participant) <= 5:
+        raise ValueError("The protocol requires 3 to 5 complete participant sessions.")
+    task_ids = {(t["set"], t["type"]): t["id"] for t in key["tasks"]}
+    timings_used = any(row["type"] == "timing" for row in marked)
+    for participant, recorded in by_participant.items():
+        if not re.fullmatch(r"P[1-8]", participant):
+            raise ValueError(f"Unknown participant {participant}. Use the IDs in SHEET.md.")
+        plan = schedule(int(participant[1:]))
+        expected = [(task_ids[step["set"], step["type"]], step["condition"]) for step in plan
+                    if timings_used or step["type"] != "timing"]
+        if sorted(recorded) != sorted(expected):
+            raise ValueError(f"{participant} has missing, duplicate or incorrectly assigned tasks. See SHEET.md.")
 
 
 def _points(ci) -> str:
@@ -361,6 +397,16 @@ def report(result: dict) -> str:
     lines += [f"Accuracy difference B - A: {'n/a' if d is None else f'{d * 100:+.0f} points'}, 95% interval "
               f"{_points(result['accuracy_difference_ci95'])} (bootstrap over participants).",
               f"Median time B / A: {'n/a' if r is None else f'{r:.2f}'}, 95% interval {result['time_ratio_ci95']}.", "",
+              "| Task type | Correct in A | Correct in B | Median time in A | Median time in B |",
+              "|---|---:|---:|---:|---:|"]
+    for task_type in TYPES:
+        accuracy = result["accuracy_by_type"][task_type]
+        seconds = result["median_seconds_by_type"][task_type]
+        lines.append(f"| {task_type.title()} | {f(accuracy['A'], True)} | {f(accuracy['B'], True)} | "
+                     f"{f(seconds['A'])} | {f(seconds['B'])} |")
+    if all(value is None for value in result["median_seconds_by_type"]["timing"].values()):
+        lines += ["", "The timing tasks were omitted from both conditions."]
+    lines += ["", "The task breakdown is descriptive. The intervals above cover all tasks together.", "",
               "With this few participants the intervals are wide; read them before the point values. The result is "
               "published whatever it shows.", ""]
     return "\n".join(lines)
@@ -381,6 +427,10 @@ if __name__ == "__main__":
     else:
         key = json.loads((a.out / "key.json").read_text(encoding="utf-8"))
         res = score(a.results, key)
+        try:
+            validate_sessions(res["answers_marked"], key)
+        except ValueError as error:
+            s.error(str(error))
         (a.out / "RESULTS.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
         (a.out / "RESULTS.md").write_text(report(res), encoding="utf-8")
         print(report(res))

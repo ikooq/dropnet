@@ -1,6 +1,22 @@
 // One in-memory Relate database, created and used only on this worker.
 const WASM_URL = new URL("./vendor/relate-wasm-1.0.1/relate.js", import.meta.url).href;
+const WASM_BINARY = new URL("relate_bg.wasm", WASM_URL);
 let db;
+
+async function readAsset(url, progress, fallbackUrl) {
+  let response = await fetch(url);
+  if (response.status === 404 && fallbackUrl) response = await fetch(fallbackUrl);
+  if (!response.ok) throw new Error(`Graph asset request failed: ${response.status}`);
+  progress();
+  if (!response.body || typeof TransformStream !== "function") return response;
+  const body = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      progress();
+      controller.enqueue(chunk);
+    },
+  }));
+  return new Response(body, { headers: { "Content-Type": response.headers.get("Content-Type") || "" } });
+}
 
 function q(cypher, params) {
   const result = JSON.parse(db.execute(cypher, params ? JSON.stringify(params) : null));
@@ -55,14 +71,18 @@ function loadGraph(data) {
   return { nodes, rels, ms };
 }
 
-self.addEventListener("message", async ({ data: { id, type, url, cypher, params } }) => {
+self.addEventListener("message", async ({ data: { id, type, url, fallbackUrl, cypher, params } }) => {
   try {
     let value;
     if (type === "build") {
-      const snapshot = fetch(url).then((response) => {
-        if (!response.ok) throw new Error(`Graph request failed: ${response.status}`);
-        return response.json();
-      }).then((data) => {
+      let lastProgress = -Infinity;
+      const progress = () => {
+        const now = performance.now();
+        if (now - lastProgress < 750) return;
+        lastProgress = now;
+        self.postMessage({ id, type: "progress" });
+      };
+      const snapshot = readAsset(url, progress, fallbackUrl).then((response) => response.json()).then((data) => {
         const { pools, numbering, ...metadata } = data;
         const rangeFlags = Object.fromEntries(pools.filter((p) => p.flag_day).map((p) => [p.block, {
           flag_day: p.flag_day,
@@ -74,8 +94,9 @@ self.addEventListener("message", async ({ data: { id, type, url, cypher, params 
         } });
         return { pools, numbering };
       });
-      const engine = import(WASM_URL).then(async ({ default: init, RelateDb }) => {
-        await init();
+      // Start downloading the binary alongside the small JS binding and snapshot.
+      const engine = Promise.all([import(WASM_URL), readAsset(WASM_BINARY, progress)]).then(async ([{ default: init, RelateDb }, binary]) => {
+        await init({ module_or_path: binary });
         return new RelateDb();
       });
       // Send the snapshot's non-graph content even if Relate itself fails to start.

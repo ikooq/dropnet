@@ -21,6 +21,7 @@ repository root after `pip install -e .`.
 | Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaints and area code | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
 | Real agent, 40 numbers, with and without the MCP tool | `data/ftc/live_agent_eval.json` | `python -m dropnet ftc-live-agent-eval` (calls the `claude` CLI) |
 | Blinded review of 30 ranges by one reviewer | [validation-study/EXPERT_REVIEW.md](validation-study/EXPERT_REVIEW.md) | protocol in [validation-study/PROTOCOL.md](validation-study/PROTOCOL.md) |
+| Seven-day review queues with equal budgets and exact complaint ties | [Recorded results](triage/results.json) | `python -m scripts.review_queue --check docs/triage/results.json` |
 | Relate extension: 296,273 reports → 6,091 ranges in 33 s | — | `python -m dropnet relate-ext`, then `relate run dropnet-ftc --path data/ftc/raw -d graph` |
 
 Not evidence, kept as a record: the two review rounds in [independent-review/](independent-review/README.md) (see the
@@ -124,6 +125,36 @@ complaints, but some can have changed). A holder issued a number; numbers can be
 a holder is not the caller and this is no finding of wrongdoing. Some holders provide numbers to many unrelated
 customers. Toll-free and Canadian ranges have no holder in these files. NANPA lists one name with a typo variant
 (`ONVOY, LLCV`) that is counted as a separate holder.
+
+## Review budget replay
+
+Four consecutive seven-day windows start on Oct 16, Oct 23, Oct 30 and Nov 6, 2026. At the start of each week,
+both queues contain geographic ranges with a known NANPA holder and at least one earlier FTC report that have
+yet to reach the flagging threshold. The comparison uses queues of 100, 500 or 1,000 ranges. Both rank first by
+the number of distinct caller IDs eligible for flagging and then by total prior complaints. The baseline then
+sorts by prefix. The second queue uses membership in the ten holder groups with the highest fraction of
+already-flagged ranges (minimum 100 ranges held) before sorting by prefix. Each week uses only earlier complaints
+to build the two queues. The outcome is crossing the five-number threshold by the end of that week's filing window.
+
+At 500 candidates per week the queues caught 1,004 and 1,019 later flags respectively across 2,000 review places.
+The four weekly changes were 0, +14, +2 and −1. At 100 candidates per week the totals were 218 and 220. At 1,000
+they were both 1,866. The public replay shows how many candidates enter or leave each queue and how many of
+each group were later flagged. [Open the review budget replay](https://ikooq.github.io/dropnet/triage/)
+
+The earlier 302 vs. 270 example used Nov 2, followed candidates through the remaining snapshot, and let
+holder context break ties in distinct eligible numbers before total complaints. This replay uses a fixed
+horizon and lets holder context break only exact ties on both complaint counts.
+
+This is a retrospective replay on one FTC snapshot. A range can occupy a review place in consecutive weeks.
+The results describe queue yield on later unverified complaints, which can include spoofed caller IDs.
+Current NANPA assignments may differ from assignments on the filing dates. The replay does not measure how
+quickly people work, the accuracy of fraud decisions, or impact on legitimate callers.
+
+To reproduce with the checked-in graph:
+
+```bash
+python -m scripts.review_queue --check docs/triage/results.json
+```
 
 ## Numbering data and queries
 

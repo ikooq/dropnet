@@ -1,5 +1,6 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
 // Check review facts against the demo snapshot: node tests/demo_browser.cjs review <url> chromium
+// Check the six questions without participants: node tests/demo_browser.cjs study <url> chromium
 // Run failure cases against the local docs server: node tests/demo_browser.cjs failures <url> chromium
 // Verify the lookup with a withheld graph and retry after timeouts: node tests/demo_browser.cjs recovery <url> chromium
 const assert = require("node:assert/strict");
@@ -156,6 +157,44 @@ const wasmModule = /\/vendor\/relate-wasm-1\.0\.1\/relate\.js(?:\?|$)/;
 const wasmBinary = /\/vendor\/relate-wasm-1\.0\.1\/relate_bg\.wasm(?:\?|$)/;
 const viewerScript = /\/vendor\/cytoscape-3\.30\.2\/cytoscape\.min\.js(?:\?|$)/;
 const workerScript = /\/graph-worker\.js(?:\?|$)/;
+
+async function checkStudy(page, steps) {
+  const key = require("../docs/study/key.json");
+  const prefix = (value) => value.slice(0, 3) + "-" + value.slice(3);
+  for (const task of key.tasks) {
+    const range = prefix(task.range);
+    if (task.type === "timing") {
+      const input = page.getByLabel("Find a six-digit range");
+      await input.fill(range);
+      await input.press("Enter");
+      await graphHeading(page, range).waitFor();
+      assert(await graphHeading(page, range).evaluate((node) => node === document.activeElement));
+      const text = await page.locator("#head .range-flag-date").innerText();
+      const counts = text.match(/([\d,]+) of ([\d,]+) numbers/);
+      const ratio = Number(counts[1].replaceAll(",", "")) / Number(counts[2].replaceAll(",", ""));
+      assert.equal(ratio > 0.5, task.answer.flagged_before_most);
+      assert.equal(Number(ratio.toFixed(3)), task.answer.share_after_flag);
+    } else {
+      await enterNumber(page, task.number);
+      await page.locator("#grid-cap b").getByText(range + "-xxxx", { exact: true }).waitFor();
+      if (task.type === "range") {
+        await page.locator("#grid-cap").getByText(new RegExp(`${task.answer.numbers} of its 10,000 numbers`)).waitFor();
+        const decision = task.answer.flagged ? "Why this range is worth a manual review" : "Not enough for a review";
+        await page.locator("#review-decision").getByRole("heading", { name: decision }).waitFor();
+      } else {
+        const result = page.locator("#lookup-numbering");
+        await result.locator("[data-prefix-holder]").getByText(`${task.answer.company} (OCN ${task.answer.ocn})`).waitFor();
+        const peers = result.locator("[data-related-ranges] button");
+        await peers.first().waitFor();
+        const names = await peers.allTextContents();
+        assert(names.every((name) => task.answer.other_flagged_ranges.includes(name.replace("-", ""))));
+        await peers.first().click();
+        await graphHeading(page, names[0]).waitFor();
+      }
+    }
+    steps.push(task.id);
+  }
+}
 
 const failures = {
   "Relate module blocked": {
@@ -344,6 +383,7 @@ async function run(browser, engine, profile, injected) {
       }
       if (injected) await checkFailure(page, context, injected, requests);
       else if (mode === "review") await checkReview(page, context, steps);
+      else if (mode === "study") await checkStudy(page, steps);
       else await checkPath(page, steps);
     }
     assert.deepEqual(pageErrors, []);
@@ -362,7 +402,7 @@ async function run(browser, engine, profile, injected) {
 }
 
 async function main() {
-  assert(["path", "review", "failures", "recovery"].includes(mode) && url, "Pass path|review|failures|recovery, a demo URL, and optional engine names.");
+  assert(["path", "review", "study", "failures", "recovery"].includes(mode) && url, "Pass path|review|study|failures|recovery, a demo URL, and optional engine names.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {

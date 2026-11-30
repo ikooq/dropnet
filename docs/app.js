@@ -454,6 +454,23 @@ async function renderList() {
   if (pools.length && !latestGraphRequest) openPool(pools[0].id);
 }
 
+$("#range-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("#range-in"), status = $("#range-input-status");
+  const match = /^(\d{3})-?(\d{3})$/.exec(input.value.trim());
+  if (!match) {
+    input.setAttribute("aria-invalid", "true");
+    status.textContent = "Enter six digits, for example 365-826.";
+    input.focus();
+    return;
+  }
+  input.removeAttribute("aria-invalid");
+  status.textContent = "";
+  lookupTrip = null;
+  updateReturnControls();
+  openPool(`POOL-${match[1]}${match[2]}`, true);
+});
+
 async function openPool(id, focus = false) {
   const request = ++latestGraphRequest, status = $("#graph-status");
   const blk = id.replace("POOL-", "");

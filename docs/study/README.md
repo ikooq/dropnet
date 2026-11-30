@@ -14,6 +14,8 @@ what you do.
    - print [HANDOUT.md](HANDOUT.md) for the participant (definitions and answer format, no tasks);
    - print or show [TASKS.md](TASKS.md), one question at a time (cover the others). **Never show `key.json`.**
 3. Have [SHEET.md](SHEET.md) printed or open for yourself, and a clock with seconds.
+   Record the demo revision before the first session and use that revision for all participants. The demo's
+   **Find a six-digit range** control opens any range in the browser graph slice, including both timing cases.
 
 ## Each session
 
@@ -34,4 +36,6 @@ what you do.
 
 1. Copy every row into `docs/study/results.csv` (the columns of [results-template.csv](results-template.csv)).
 2. Run `python scripts/study.py score docs/study/results.csv`. It writes `RESULTS.md` and `RESULTS.json`.
-3. Send both files to Claude, who adds the result to EVIDENCE, the README and the submission, whatever it shows.
+3. Use the aggregate results from `RESULTS.md` in EVIDENCE, the README and the submission. The task breakdown
+   shows accuracy and median time for the shared-holder question separately. Keep the per-answer CSV and JSON
+   with the moderator.

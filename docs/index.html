@@ -106,6 +106,12 @@
   <section class="pools">
     <h2>Largest flagged ranges and the carrier walkthrough</h2>
     <p class="quiet">Flagging excludes area-code matches; missing consumer area codes count as non-matches. The graph shows up to 20 sample numbers and their six most-reported consumer states and four most-reported categories. Consumer states do not establish where a caller was located.</p>
+    <form id="range-form" class="row">
+      <label for="range-in">Find a six-digit range</label>
+      <input id="range-in" name="range" type="search" inputmode="numeric" autocomplete="off" placeholder="365-826" required>
+      <button class="go small" type="submit">Open range</button>
+      <span id="range-input-status" class="quiet" role="status"></span>
+    </form>
     <div class="camp-layout">
       <ol class="camp-list" id="list"></ol>
       <div class="camp-main">
@@ -153,6 +159,6 @@
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner.</div>
 </template>
-<script type="module" src="app.js?v=29"></script>
+<script type="module" src="app.js?v=30"></script>
 </body>
 </html>

@@ -1,0 +1,14 @@
+main { max-width: 880px; }
+.top { max-width: 880px; }
+h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; margin: 0 0 18px; }
+.filters, .sources { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.filters { margin: 22px 0 12px; }
+.filters label { display: grid; gap: 5px; }
+.filters select { font: inherit; color: var(--ink); background: var(--raise); border: 1px solid var(--muted); border-radius: 4px; padding: 8px; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 10px; }
+.metrics div { display: grid; gap: 6px; min-width: 0; padding: 16px; background: var(--raise); border: 1px solid var(--rule); }
+.metrics strong { font-size: 1.85rem; line-height: 1.1; }
+.metrics meter { width: 100%; accent-color: var(--clear); }
+#difference { min-height: 3em; }
+#all-weeks { padding-inline-start: 1.5rem; }
+#all-weeks li { padding-block: 4px; }

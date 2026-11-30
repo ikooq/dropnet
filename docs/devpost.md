@@ -1,6 +1,6 @@
 # Dropnet
 
-**Tagline:** Scam reports arrive one at a time; the scams don't. Dropnet connects 296,273 FTC complaints to the number ranges behind them and to the carriers that hold those ranges, in one Relate graph.
+**Tagline:** Dropnet helps analysts decide which phone ranges to review by connecting FTC complaints and NANPA carrier assignments in Relate.
 
 **Video:** coming before Dec 9<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace with the video URL -->
 
@@ -17,6 +17,8 @@
 **The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. A forward test frozen on Nov 23 is scored on Dec 8.
 
 **The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no legitimate calls. A range or holder is a lead for a person to check; Dropnet never blocks anything.
+
+[Try the review budget replay](https://ikooq.github.io/dropnet/triage/). Choose a week and a queue size to see when shared-holder context improved the queue and when it cost places. The seven-day replay reports every window and counts the flagged candidates displaced by the tie-break. [Replay method](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
 
 [Try the demo, no install](https://ikooq.github.io/dropnet/) · [Every result, its method and its limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md)
 
@@ -83,6 +85,6 @@ Built with substantial help from AI coding agents (Claude Code by Anthropic, and
 
 - **My own work:** the idea and the choice of data (FTC and FCC complaints, NANPA numbering records); the direction of every step: I set the tasks, read and accepted or rejected the agents' changes, and checked the results; part of the code, written by hand; and the blinded expert review of 30 ranges, which I organised with an outside reviewer.
 - **AI-assisted:** much of the code, the tests and the documentation, running the evaluations, and the demo page.
-- **Video:** I recorded the screen and the voice-over myself, following [docs/demo-script.md](demo-script.md). There is no AI-generated voice or footage in it.
+<!-- Add the video production disclosure here once the entrant confirms how the recording was made. -->
 
 I am responsible for the result, including its originality and license compliance.

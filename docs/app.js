@@ -16,6 +16,8 @@ const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Me
   TECH: "Tech support", WORK: "Work from home" };
 const DATA_V = 21;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const MIN_FLAG_NUMBERS = 5;
+const GRAPH_IDLE_MS = 30_000;
+const GRAPH_BUILD_LIMIT_MS = 120_000;
 const GRAPH_UNAVAILABLE = "The graph could not load; the number check still works.";
 const GRAPH_BROWSER = "The graph needs a newer browser; the number check still works.";
 const VIEWER_UNAVAILABLE = "The graph drawing could not load; the number check still works. You can still open related ranges below.";
@@ -64,7 +66,7 @@ function startGraph() {
   let moduleOptionRead = false;
   let worker;
   try {
-    worker = new Worker(new URL("graph-worker.js?v=5", import.meta.url), {
+    worker = new Worker(new URL("graph-worker.js?v=6", import.meta.url), {
       get type() { moduleOptionRead = true; return "module"; },
     });
   } catch (error) {
@@ -80,8 +82,9 @@ function startGraph() {
     if (failure) return;
     failure = new Error(GRAPH_UNAVAILABLE);
     worker.terminate();
-    for (const { reject, timeout } of pending.values()) {
+    for (const { reject, timeout, deadline } of pending.values()) {
       clearTimeout(timeout);
+      clearTimeout(deadline);
       reject(failure);
     }
     pending.clear();
@@ -106,8 +109,16 @@ function startGraph() {
     }
     const request = pending.get(reply.id);
     if (!request) return;
+    if (reply.type === "progress") {
+      if (request.type === "build") {
+        clearTimeout(request.timeout);
+        request.timeout = setTimeout(fail, GRAPH_IDLE_MS);
+      }
+      return;
+    }
     pending.delete(reply.id);
     clearTimeout(request.timeout);
+    clearTimeout(request.deadline);
     if (reply.error) request.reject(new Error(reply.error));
     else request.resolve(reply.value);
   });
@@ -119,12 +130,17 @@ function startGraph() {
   requestGraph = (type, values) => new Promise((resolve, reject) => {
     if (failure) { reject(failure); return; }
     const id = ++nextId;
-    const timeout = setTimeout(fail, type === "build" ? 30_000 : 15_000);
-    pending.set(id, { resolve, reject, timeout });
+    const timeout = setTimeout(fail, type === "build" ? GRAPH_IDLE_MS : 15_000);
+    // A progressing download is different from an idle worker. Bound both cases.
+    const deadline = type === "build" ? setTimeout(fail, GRAPH_BUILD_LIMIT_MS) : undefined;
+    pending.set(id, { resolve, reject, timeout, deadline, type });
     try { worker.postMessage({ id, type, ...values }); }
     catch { fail(); }
   });
-  return requestGraph("build", { url: new URL(`data/graph.json?v=${DATA_V}`, location.href).href })
+  return requestGraph("build", {
+    url: new URL(`data/graph-browser.json?v=${DATA_V}`, location.href).href,
+    fallbackUrl: new URL(`data/graph.json?v=${DATA_V}`, location.href).href,
+  })
     .catch(() => { fail(); throw failure; });
 }
 
@@ -475,9 +491,10 @@ async function openPool(id, focus = false) {
   const request = ++latestGraphRequest, status = $("#graph-status");
   const blk = id.replace("POOL-", "");
   if (focus) status.textContent = "Loading range…";
-  let c, matches, nums, states, subj, cytoscape;
+  const render = loadRenderer();
+  let c, matches, nums, states, subj;
   try {
-    [[c], matches, nums, states, subj, cytoscape] = await Promise.all([
+    [[c], matches, nums, states, subj] = await Promise.all([
       q("MATCH (c:Pool {id: $id}) RETURN c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.first_day AS f, c.last_day AS l", { id }),
       numberingFor(blk),
       q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number) RETURN b.npa_nxx AS b, n.number AS n, n.reports AS r`, { id }),
@@ -485,7 +502,6 @@ async function openPool(id, focus = false) {
          RETURN n.number AS n, s.name AS s, r.reports AS c ORDER BY c DESC`, { id }),
       q(`MATCH (:Pool {id: $id})-[:USES_BLOCK]->(:Block)<-[:IN_BLOCK]-(n:Number)-[r:ABOUT]->(s:Subject)
          RETURN n.number AS n, s.code AS s, r.reports AS c`, { id }),
-      loadRenderer(),
     ]);
     if (!c) throw new Error("This range is outside the browser graph slice.");
   } catch (error) {
@@ -493,7 +509,7 @@ async function openPool(id, focus = false) {
     return;
   }
   if (request !== latestGraphRequest) return;
-  status.textContent = cytoscape ? "" : VIEWER_UNAVAILABLE;
+  status.textContent = "Loading the graph drawing…";
   updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
   $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
@@ -501,14 +517,20 @@ async function openPool(id, focus = false) {
     ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
   const assignment = matches[0]?.ocn ? matches[0] : null;
   renderNumbering($("#graph-numbering"), blk, matches);
+  cy?.destroy();
+  cy = null;
+  $("#ftc-graph").hidden = true;
+  $("#legend").replaceChildren();
+  $("#graph-detail").textContent = "";
+  if (focus) focusRange();
+
+  const cytoscape = await render;
+  if (request !== latestGraphRequest) return;
   if (!cytoscape) {
-    cy?.destroy();
-    cy = null;
-    $("#ftc-graph").hidden = true;
-    $("#legend").replaceChildren();
-    if (focus) focusRange();
+    status.textContent = VIEWER_UNAVAILABLE;
     return;
   }
+  status.textContent = "";
   $("#ftc-graph").hidden = false;
   nums.sort((a, b) => b.r - a.r || a.n.localeCompare(b.n));
   const displayedNums = nums.slice(0, 20);
@@ -540,7 +562,6 @@ async function openPool(id, focus = false) {
       edges.push({ data: { id: `e${edges.length}`, source: x.related_pool, target: holder, type: "HELD_BY" } });
     }
   }
-  if (cy) cy.destroy();
   cy = cytoscape({ container: $("#ftc-graph"), elements: [...nodes.values(), ...edges],
     style: [{ selector: "node", style: { "background-color": "data(color)", label: "data(label)", width: "data(w)", height: "data(w)",
         "font-size": 9, "font-family": "Archivo, sans-serif", color: css("--ink"), "text-valign": "bottom", "text-margin-y": 3 } },
@@ -561,7 +582,6 @@ async function openPool(id, focus = false) {
   if (assignment) legend.push(["Prefix holder (OCN)", C.Carrier], ["Shared OCN (tap to open)", C.RelatedRange]);
   $("#legend").innerHTML = legend
     .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join("");
-  if (focus) focusRange();
 }
 
 function focusRange() {
@@ -907,7 +927,7 @@ function connectGraph() {
   $("#graph-status").textContent = "";
   graphReady = Promise.resolve().then(startGraph);
   graphReady.then(({ nodes, rels, ms }) => {
-    $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, loaded in ${fmt(ms)} ms`;
+    $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, built in ${fmt(ms)} ms`;
     const showError = () => { $("#graph-status").textContent = GRAPH_UNAVAILABLE; };
     whenNear($("#whatif"), () => renderNetworkAndWhatIf().catch(showError));
     whenNear($(".pools"), () => renderList().catch(showError));

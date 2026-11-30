@@ -1,4 +1,5 @@
 import csv
+import gzip
 import json
 from pathlib import Path
 
@@ -13,6 +14,8 @@ def test_export_site_data(tmp_path):
     data = site.export(make(tmp_path), out, eval_path=tmp_path / "missing.json", top=10, per_pool=3)
     on_disk = json.loads(out.read_text(encoding="utf-8"))
     assert on_disk == data
+    wire_graph = json.loads(out.with_name("graph-browser.json").read_text(encoding="utf-8"))
+    assert wire_graph["pools"][0]["nums"] == data["pools"][0]["nums"]
     preview = json.loads(out.with_name("numbering-preview.json").read_text(encoding="utf-8"))
     assert preview == data["numbering"]
     assert data["summary"]["reports"] == 31
@@ -66,6 +69,21 @@ def test_public_graph_has_a_worker_and_independent_lookup():
     assert 'id="engine" role="status">Loading the graph…' in html
     graph = json.loads(site.SITE_DATA.read_text(encoding="utf-8"))
     assert graph["caution"] in html.split('<template id="lookup-caution">', 1)[1]
+
+
+def test_browser_graph_projection_preserves_the_graph_and_reduces_transfer(tmp_path):
+    full_bytes = site.SITE_DATA.read_bytes()
+    full = json.loads(full_bytes)
+    site.write_browser_graph(tmp_path / "graph.json", full)
+    wire = site.SITE_DATA.with_name("graph-browser.json")
+    browser = json.loads(wire.read_bytes())
+    assert browser == json.loads((tmp_path / wire.name).read_bytes())
+    assert {k: v for k, v in browser.items() if k != "pools"} == {k: v for k, v in full.items() if k != "pools"}
+    assert [p["id"] for p in browser["pools"]] == [p["id"] for p in full["pools"]]
+    for original, projected in zip(full["pools"], browser["pools"]):
+        assert projected == {k: v for k, v in original.items()
+                             if k not in {"kind", "profile", "profile_vec", "victim_states"}}
+    assert len(gzip.compress(wire.read_bytes())) < 0.2 * len(gzip.compress(full_bytes))
 
 
 def test_public_demo_ships_the_browser_dependencies_with_their_licenses():

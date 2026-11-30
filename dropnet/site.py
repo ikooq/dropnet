@@ -119,6 +119,22 @@ def range_flag_evidence(conn, blocks: list[str]) -> dict[str, dict]:
     return evidence
 
 
+def write_browser_graph(out: Path, graph: dict) -> None:
+    """Project the snapshot to the fields the WASM graph and its UI actually consume."""
+    pool_fields = (
+        "block", "id", "numbers", "reports", "all_reports", "states", "toll_free",
+        "first_day", "last_day", "subjects", "flag_day", "numbers_first_seen_after_flag",
+        "all_numbers", "nums",
+    )
+    browser = {
+        **graph,
+        "pools": [{key: pool[key] for key in pool_fields if key in pool} for pool in graph["pools"]],
+    }
+    out.with_name("graph-browser.json").write_text(
+        json.dumps(browser, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
+    )
+
+
 def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str = SITE_DATA,
            eval_path: Path | str = config.DATA_DIR / "ftc" / "eval.json", top: int = 200, per_pool: int = 40) -> dict:
     conn = store.open_store(ftc_store, read_only=True)
@@ -188,6 +204,7 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_browser_graph(out, data)
     out.with_name("numbering-preview.json").write_text(
         json.dumps(data["numbering"], ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8", newline="\n",

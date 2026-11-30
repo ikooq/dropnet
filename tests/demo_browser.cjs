@@ -157,6 +157,8 @@ const wasmModule = /\/vendor\/relate-wasm-1\.0\.1\/relate\.js(?:\?|$)/;
 const wasmBinary = /\/vendor\/relate-wasm-1\.0\.1\/relate_bg\.wasm(?:\?|$)/;
 const viewerScript = /\/vendor\/cytoscape-3\.30\.2\/cytoscape\.min\.js(?:\?|$)/;
 const workerScript = /\/graph-worker\.js(?:\?|$)/;
+const browserGraph = /\/data\/graph-browser\.json(?:\?|$)/;
+const fullGraph = /\/data\/graph\.json(?:\?|$)/;
 
 async function checkStudy(page, steps) {
   const key = require("../docs/study/key.json");
@@ -197,6 +199,41 @@ async function checkStudy(page, steps) {
 }
 
 const failures = {
+  "Canonical graph fallback": {
+    prepare: async (context) => context.route(browserGraph, (route) => route.fulfill({ status: 404 })),
+    requests: fullGraph,
+    async check(page) {
+      await checkHolders(page);
+      await openRange(page).click();
+      await graphHeading(page, "771-999").waitFor();
+      await relatedRange(page).click();
+      await graphHeading(page, "689-999").waitFor();
+    },
+  },
+  "Cytoscape transfer is still pending": {
+    prepare() {},
+    requests: viewerScript,
+    async check(page, context) {
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      await context.route(viewerScript, async (route) => {
+        await gate;
+        await route.continue();
+      });
+      try {
+        await checkHolders(page);
+        await openRange(page).click();
+        await graphHeading(page, "771-999").waitFor();
+        await relatedRange(page).click();
+        await graphHeading(page, "689-999").waitFor();
+        await page.getByText("Loading the graph drawing…", { exact: true }).waitFor();
+        assert(await page.locator("#ftc-graph").isHidden());
+      } finally {
+        release();
+      }
+      await page.locator("#ftc-graph canvas").first().waitFor();
+    },
+  },
   "Relate module blocked": {
     prepare: async (context) => context.route(wasmModule, (route) => route.abort()),
     requests: wasmModule,
@@ -288,8 +325,7 @@ async function checkRecovery(page, context, steps) {
   const lookupPanel = page.locator("#lookup-numbering");
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const graph = /\/data\/graph\.json(?:\?|$)/;
-  await context.route(graph, async (route) => {
+  await context.route(browserGraph, async (route) => {
     await gate;
     await route.continue();
   }, { times: 1 });
@@ -297,6 +333,9 @@ async function checkRecovery(page, context, steps) {
     const send = Worker.prototype.postMessage;
     let halted = false;
     Worker.prototype.postMessage = function (message) {
+      if (message.type === "build") window.reportGraphProgress = () => this.dispatchEvent(
+        new MessageEvent("message", { data: { id: message.id, type: "progress" } })
+      );
       if (!halted && message.type === "query" && message.params?.subblock === "7719990") {
         halted = true;
         window.lookupQueryWithheld = true;
@@ -309,13 +348,18 @@ async function checkRecovery(page, context, steps) {
   const lookupStart = Date.now();
   try {
     await Promise.all([
-      context.waitForEvent("request", { predicate: (request) => graph.test(request.url()), timeout }),
+      context.waitForEvent("request", { predicate: (request) => browserGraph.test(request.url()), timeout }),
       page.goto(new URL("#n=7719990716", url).href, { waitUntil: "domcontentloaded" }),
     ]);
     await checkAssignments(page);
     await lookupPanel.getByText("Loading the graph…", { exact: true }).waitFor();
     assert.equal(await lookupPanel.locator("[data-related-ranges] button").count(), 0);
     steps.push(`assignments with graph held (${Date.now() - lookupStart} ms)`);
+    await page.clock.fastForward(25_000);
+    await page.evaluate(() => window.reportGraphProgress());
+    await page.clock.fastForward(10_000);
+    await lookupPanel.getByText("Loading the graph…", { exact: true }).waitFor();
+    steps.push("active transfer survived the startup deadline of the old version");
   } finally {
     release();
   }

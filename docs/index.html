@@ -127,6 +127,7 @@
     <div class="samples" id="q-samples"></div>
       <label class="sr" for="q-text">Cypher query</label>
       <textarea id="q-text" rows="5" spellcheck="false"></textarea>
+    <p class="quiet" id="q-params" hidden></p>
     <div class="row"><button class="go small" id="q-go">Run query</button><span class="quiet" id="q-meta"></span></div>
     <div id="q-out"></div>
   </section>
@@ -140,15 +141,17 @@
     <p hidden><b data-ocn-coverage></b></p>
     <div data-related-ranges></div>
     <p class="quiet" hidden>The count includes this range. <a data-full-ocn-list download>Download the full list by OCN (CSV)</a>.</p>
-    <details>
+    <details data-numbering-query hidden>
       <summary>The Cypher behind this</summary>
+      <p class="quiet">Relate follows the prefix holder’s OCN to the other flagged ranges in this demo.</p>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code></code></pre>
+      <button type="button" data-run-numbering-query>Run this traversal in Cypher</button>
     </details>
   </section>
 </template>
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner.</div>
 </template>
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

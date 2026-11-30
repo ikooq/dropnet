@@ -20,7 +20,7 @@ const GRAPH_UNAVAILABLE = "The graph could not load; the number check still work
 const GRAPH_BROWSER = "The graph needs a newer browser; the number check still works.";
 const VIEWER_UNAVAILABLE = "The graph drawing could not load; the number check still works. You can still open related ranges below.";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let data, cy, graphReady, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
+let data, cy, graphReady, graphFailed, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
 
 function updateReturnControls(id) {
   $(".graph-navigation").hidden = !lookupTrip;
@@ -53,6 +53,7 @@ function whenNear(element, show) {
 }
 
 function showGraphFailure(message) {
+  graphFailed = true;
   $("#engine").textContent = message;
   $("#graph-status").textContent = message;
 }
@@ -79,12 +80,16 @@ function startGraph() {
     if (failure) return;
     failure = new Error(GRAPH_UNAVAILABLE);
     worker.terminate();
-    for (const { reject } of pending.values()) reject(failure);
+    for (const { reject, timeout } of pending.values()) {
+      clearTimeout(timeout);
+      reject(failure);
+    }
     pending.clear();
     showGraphFailure(failure.message);
   }
   worker.addEventListener("message", ({ data: reply }) => {
     if (reply.type === "metadata") {
+      if (data) return;
       data = reply.metadata;
       renderLookupFlagDate();
       renderStatic();
@@ -102,6 +107,7 @@ function startGraph() {
     const request = pending.get(reply.id);
     if (!request) return;
     pending.delete(reply.id);
+    clearTimeout(request.timeout);
     if (reply.error) request.reject(new Error(reply.error));
     else request.resolve(reply.value);
   });
@@ -113,13 +119,13 @@ function startGraph() {
   requestGraph = (type, values) => new Promise((resolve, reject) => {
     if (failure) { reject(failure); return; }
     const id = ++nextId;
-    pending.set(id, { resolve, reject });
-    worker.postMessage({ id, type, ...values });
+    const timeout = setTimeout(fail, type === "build" ? 30_000 : 15_000);
+    pending.set(id, { resolve, reject, timeout });
+    try { worker.postMessage({ id, type, ...values }); }
+    catch { fail(); }
   });
-  const timeout = setTimeout(fail, 30_000);
   return requestGraph("build", { url: new URL(`data/graph.json?v=${DATA_V}`, location.href).href })
-    .catch(() => { fail(); throw failure; })
-    .finally(() => clearTimeout(timeout));
+    .catch(() => { fail(); throw failure; });
 }
 
 async function q(cypher, params) {
@@ -284,8 +290,27 @@ function numberingFor(block, subblock = "") {
   return q(NUMBERING_QUERY, { block, subblock });
 }
 
-function renderNumbering(target, block, matches, subblock = "") {
-  target.replaceChildren();
+let numberingPreview;
+function loadNumberingPreview() {
+  // The same file is fetched for every checked number. Related ranges still come from Cypher.
+  if (numberingPreview) return numberingPreview;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  numberingPreview = fetch(`data/numbering-preview.json?v=${DATA_V}`, { signal: controller.signal })
+    .then((response) => {
+      if (!response.ok) throw new Error("Numbering snapshot unavailable");
+      return response.json();
+    }).catch(() => { numberingPreview = null; }).finally(() => clearTimeout(timeout));
+  return numberingPreview;
+}
+
+function reviewHolder(ocn, totals) {
+  if (totals[ocn] == null) return;
+  $("#review-decision [data-review-context]").textContent =
+    `${fmt(totals[ocn])} flagged ranges share this prefix holder's OCN ${ocn}.`;
+}
+
+function renderNumbering(target, block, matches, subblock = "", live = true) {
   if (!matches.length) return;
   const [row] = matches;
   if (!row.holder && !subblock) return;
@@ -298,7 +323,7 @@ function renderNumbering(target, block, matches, subblock = "") {
     ${row.assignee ? `${esc(row.assignee)} (OCN ${esc(row.assignee_ocn)})` : "Assignment unavailable in this demo slice."}`;
   const peers = matches.filter((x) => x.related_pool);
   const related = panel.querySelector("[data-related-ranges]");
-  if (row.ocn) {
+  if (row.ocn && live) {
     const shown = new Set([block, ...peers.map((p) => p.related_block)]).size;
     const coverage = panel.querySelector("[data-ocn-coverage]");
     coverage.textContent =
@@ -317,9 +342,65 @@ function renderNumbering(target, block, matches, subblock = "") {
       else openPool(button.dataset.pool, true);
     });
   }
-  panel.querySelector("code").textContent = NUMBERING_QUERY;
-  target.append(panel);
-  if (subblock) addReviewContext(block, row, target.querySelector("[data-related-ranges] button, [data-full-ocn-list][href]"));
+  if (live) {
+    const details = panel.querySelector("[data-numbering-query]");
+    details.hidden = false;
+    const params = { block, subblock };
+    details.querySelector("code").textContent = NUMBERING_QUERY;
+    details.querySelector("[data-run-numbering-query]").addEventListener("click", () => {
+      $("#q-text").value = NUMBERING_QUERY;
+      queryParams = params;
+      $("#q-text").focus();
+      run();
+    });
+  }
+  target.replaceChildren(panel);
+}
+
+async function renderLookupNumbering(target, block, subblock) {
+  const assignment = target.querySelector("[data-lookup-assignment]");
+  const status = target.querySelector("[role=status]");
+  const retry = target.querySelector("button[data-graph-retry]");
+  let live = false;
+  // Render the assignments without waiting for the WASM download, graph load or traversal.
+  loadNumberingPreview().then((snapshot) => {
+    if (!snapshot || live || !target.isConnected) return;
+    const holder = snapshot.holders.find((row) => row.block === block);
+    const assignee = snapshot.subblocks.find((row) => row.subblock === subblock);
+    if (!holder && !assignee) return;
+    renderNumbering(assignment, block, [{ holder: holder?.carrier, ocn: holder?.ocn,
+      assignee: assignee?.carrier, assignee_ocn: assignee?.ocn }], subblock, false);
+    reviewHolder(holder?.ocn, snapshot.flagged_totals_by_ocn);
+  });
+  async function traverse() {
+    try {
+      const matches = await numberingFor(block, subblock);
+      if (!target.isConnected) return;
+      live = true;
+      if (matches.length) {
+        renderNumbering(assignment, block, matches, subblock);
+        addReviewContext(block, matches[0], assignment.querySelector("[data-related-ranges] button, [data-full-ocn-list][href]"));
+      }
+      const restoreFocus = document.activeElement === retry;
+      retry.hidden = true;
+      status.textContent = matches.length ? "" : "This range is outside the browser graph slice.";
+      if (restoreFocus) ($("#review-decision button") || status).focus();
+    } catch (error) {
+      if (!target.isConnected) return;
+      const unsupported = error.message === GRAPH_BROWSER;
+      status.textContent = unsupported ? GRAPH_BROWSER : GRAPH_UNAVAILABLE;
+      retry.hidden = unsupported;
+      retry.removeAttribute("aria-disabled");
+    }
+  }
+  retry.addEventListener("click", () => {
+    if (retry.hasAttribute("aria-disabled")) return;
+    retry.setAttribute("aria-disabled", "true");
+    status.textContent = "Loading the graph…";
+    if (graphFailed) connectGraph();
+    traverse();
+  });
+  await traverse();
 }
 
 function flagDateText(evidence) {
@@ -598,11 +679,7 @@ function renderReviewDecision(output, lookup, hit) {
 
 function addReviewContext(range, assignment, peer) {
   const review = $("#review-decision");
-  const totals = data.flaggedTotalsByOcn[assignment.ocn];
-  if (totals != null) {
-    review.querySelector("[data-review-context]").textContent =
-      `${fmt(totals)} flagged ranges share this prefix holder's OCN ${assignment.ocn}.`;
-  }
+  reviewHolder(assignment.ocn, data.flaggedTotalsByOcn);
   const categories = (assignment.subjects || []).map((code) => LABEL[code]).filter(Boolean);
   if (categories.length) {
     const fact = review.querySelector("[data-review-categories]");
@@ -649,11 +726,7 @@ function enrichLookup(n, L, hit) {
   loadPredRanges().then((frozen) => {
     if (prereg.isConnected && frozen.has(range)) prereg.innerHTML = '<p class="quiet">This range is on the list Dropnet froze on Nov 23 for its <a href="#prereg">pre-registered test</a>.</p>';
   }).catch(() => { /* The frozen list is optional here. */ });
-  if (L.blockInfo) numberingFor(range, subblock).then((matches) => {
-    if (numbering.isConnected) renderNumbering(numbering, range, matches, subblock);
-  }).catch((error) => {
-    if (numbering.isConnected) numbering.textContent = error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE;
-  });
+  if (L.blockInfo) renderLookupNumbering(numbering, range, subblock);
   if (!hit && L.blockInfo) {
     const context = $("#lookup-flagging-context");
     const showContext = () => {
@@ -714,7 +787,9 @@ async function check(raw, example = false) {
   output.innerHTML = `<p class="verdict ${cls}">${title}</p><p>${explanation}</p>
     ${rows.length ? `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rows), block?.reports)}.</p>` : ""}
     ${block && !/^(800|833|844|855|866|877|888)/.test(range) ? `<p id="lookup-flag-date" data-block="${range}" hidden></p>` : ""}
-    <div id="lookup-numbering">${block ? '<p class="quiet" role="status">Loading the graph…</p>' : ""}</div>
+    <div id="lookup-numbering">${block ? `<div data-lookup-assignment></div>
+      <p class="quiet" role="status" tabindex="-1">Loading the graph…</p>
+      <button type="button" data-graph-retry hidden>Retry graph</button>` : ""}</div>
     <div id="lookup-dates">${hit ? '<p class="quiet">Checking reported dates…</p>' : ""}</div>
     <div id="lookup-prereg"></div>
     <p class="links"><a href="${resultFragment(n)}">Link to this result</a></p>`;
@@ -753,15 +828,22 @@ const QUERIES = [
   ["Toll-free or local", "MATCH (c:Pool)\nRETURN c.toll_free AS toll_free, count(c) AS pools, sum(c.reports) AS reports"],
 ];
 $("#q-samples").innerHTML = QUERIES.map(([l], i) => `<button data-i="${i}">${esc(l)}</button>`).join("");
-$("#q-samples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { $("#q-text").value = QUERIES[b.dataset.i][1]; run(); }));
+$("#q-samples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  $("#q-text").value = QUERIES[b.dataset.i][1];
+  queryParams = undefined;
+  run();
+}));
 $("#q-text").value = QUERIES[0][1];
-let latestQuery = 0;
+let latestQuery = 0, queryParams;
 async function run() {
   const request = ++latestQuery, t0 = performance.now();
+  const params = $("#q-params");
+  params.hidden = !queryParams;
+  params.textContent = queryParams ? `Parameters: ${JSON.stringify(queryParams)}` : "";
   $("#q-meta").textContent = "Running query…";
   try {
     if (/\b(CREATE|MERGE|DELETE|SET|REMOVE|DROP)\b/i.test($("#q-text").value)) throw new Error("This console only reads. Remove CREATE, MERGE, SET, DELETE, REMOVE or DROP and run it again.");
-    const rows = await q($("#q-text").value);
+    const rows = await q($("#q-text").value, queryParams);
     if (request !== latestQuery) return;
     const cols = rows.length ? Object.keys(rows[0]) : [];
     $("#q-meta").textContent = `${rows.length} rows in ${(performance.now() - t0).toFixed(1)} ms`;
@@ -802,13 +884,10 @@ async function renderCarriers() {
   }
 }
 
-function boot() {
-  const url = new URL(location.href);
-  const legacyNumber = url.searchParams.get("n");
-  if (url.searchParams.has("n")) {
-    url.searchParams.delete("n");
-    history.replaceState(null, "", url);
-  }
+function connectGraph() {
+  graphFailed = false;
+  $("#engine").textContent = "Loading the graph…";
+  $("#graph-status").textContent = "";
   graphReady = Promise.resolve().then(startGraph);
   graphReady.then(({ nodes, rels, ms }) => {
     $("#engine").textContent = `Relate running in your browser: ${fmt(nodes)} nodes and ${fmt(rels)} relationships, loaded in ${fmt(ms)} ms`;
@@ -819,6 +898,16 @@ function boot() {
   }).catch((error) => {
     showGraphFailure(error.message === GRAPH_BROWSER ? GRAPH_BROWSER : GRAPH_UNAVAILABLE);
   });
+}
+
+function boot() {
+  const url = new URL(location.href);
+  const legacyNumber = url.searchParams.get("n");
+  if (url.searchParams.has("n")) {
+    url.searchParams.delete("n");
+    history.replaceState(null, "", url);
+  }
+  connectGraph();
   renderCarriers();
   renderPrereg();
   const shared = sharedNumber() || legacyNumber;

@@ -188,6 +188,10 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    out.with_name("numbering-preview.json").write_text(
+        json.dumps(data["numbering"], ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8", newline="\n",
+    )
     out.with_name("carriers.json").write_text(
         json.dumps(carriers, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
     )

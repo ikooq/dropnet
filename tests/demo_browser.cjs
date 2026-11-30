@@ -1,6 +1,7 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
 // Check review facts against the demo snapshot: node tests/demo_browser.cjs review <url> chromium
 // Run failure cases against the local docs server: node tests/demo_browser.cjs failures <url> chromium
+// Verify the lookup with a withheld graph and retry after timeouts: node tests/demo_browser.cjs recovery <url> chromium
 const assert = require("node:assert/strict");
 const playwright = require("playwright");
 
@@ -8,7 +9,7 @@ const [mode, url, engines = "chromium"] = process.argv.slice(2);
 const executablePath = process.env.DROPNET_BROWSER_EXECUTABLE;
 const sameOriginOnly = process.env.DROPNET_SAME_ORIGIN === "1";
 const timeout = 25_000;
-const fullPath = ["lookup", "holders", "range", "hop", "back", "carriers", "early", "forward test", "Cypher"];
+const fullPath = ["lookup", "holders", "range", "hop", "back", "holder traversal", "carriers", "early", "forward test", "Cypher"];
 
 async function enterNumber(page, number) {
   const input = page.locator("#num-in");
@@ -22,15 +23,32 @@ async function checkNumber(page) {
 }
 
 async function checkHolders(page) {
+  await checkAssignments(page);
+  await page.locator("#lookup-numbering").getByText(/7 of 606 shown.*204 of 6,091 flagged ranges/).waitFor();
+}
+
+async function checkAssignments(page) {
   const lookup = page.locator("#lookup-numbering");
-  await lookup.getByText(/FRACTEL, LLC.*965H/).waitFor();
-  await lookup.getByText(/ONVOY, LLC/).waitFor();
-  await lookup.getByText(/7 of 606 shown.*204 of 6,091 flagged ranges/).waitFor();
+  await lookup.locator("[data-prefix-holder]").getByText(/FRACTEL, LLC.*965H/).waitFor();
+  await lookup.locator("[data-block-assignee]").getByText(/ONVOY, LLC.*850D/).waitFor();
+  await lookup.getByText(/A holder issued numbers; it is not the caller/).waitFor();
+  await page.locator("#review-decision [data-review-context]").getByText(/606 flagged ranges.*965H/).waitFor();
 }
 
 const openRange = (page) => page.getByRole("button", { name: "Open range 771-999 in graph", exact: true });
 const graphHeading = (page, range) => page.locator("#head h3").getByText(range + "-xxxx", { exact: true });
 const relatedRange = (page) => page.locator("#graph-numbering").getByRole("button", { name: "689-999", exact: true });
+
+async function checkHolderTraversal(page) {
+  const lookup = page.locator("#lookup-numbering");
+  await lookup.getByText("The Cypher behind this").click();
+  await lookup.getByRole("button", { name: "Run this traversal in Cypher" }).click();
+  await page.locator("#q-params").getByText(/771999.*7719990/).waitFor();
+  const row = page.locator("#q-out tr").filter({ hasText: "689999" });
+  await row.getByText("FRACTEL, LLC", { exact: true }).waitFor();
+  await row.getByText("ONVOY, LLC", { exact: true }).waitFor();
+  assert.equal(await page.locator("#q-out tbody tr").count(), 6);
+}
 
 async function checkPath(page, steps) {
   await checkNumber(page);
@@ -52,6 +70,8 @@ async function checkPath(page, steps) {
   await page.getByRole("button", { name: "Back to number result" }).click();
   assert.equal(await openRange(page).evaluate((button) => button === document.activeElement), true);
   steps.push("back");
+  await checkHolderTraversal(page);
+  steps.push("holder traversal");
   const carrier = page.locator("#carrier-ranking tbody tr").filter({ hasText: "FRACTEL, LLC" });
   await carrier.scrollIntoViewIfNeeded();
   assert.match(await carrier.innerText(), /606/);
@@ -181,6 +201,18 @@ const failures = {
     requests: workerScript,
     message: "The graph could not load; the number check still works.",
   },
+  "Worker download recovers": {
+    prepare: async (context) => context.route(workerScript, (route) => route.abort(), { times: 1 }),
+    requests: workerScript,
+    async check(page) {
+      await page.locator("#lookup-numbering").getByText("The graph could not load; the number check still works.", { exact: true }).waitFor();
+      await checkAssignments(page);
+      await page.getByRole("button", { name: "Retry graph", exact: true }).click();
+      await checkHolders(page);
+      await openRange(page).click();
+      await graphHeading(page, "771-999").waitFor();
+    },
+  },
   "Worker never replies": {
     prepare: async (context, page) => {
       await context.route(workerScript, (route) => route.fulfill({
@@ -190,6 +222,7 @@ const failures = {
     },
     requests: workerScript,
     afterLookup: async (page) => {
+      await checkAssignments(page);
       await page.locator("#engine").getByText("Loading the graph…", { exact: true }).waitFor();
       await page.clock.fastForward(30_500);
     },
@@ -205,10 +238,66 @@ async function checkFailure(page, context, injected, requests) {
   } else {
     await page.locator("#engine").getByText(injected.message, { exact: true }).waitFor();
     await page.locator("#lookup-numbering").getByText(injected.message, { exact: true }).waitFor();
+    await checkAssignments(page);
     assert.equal(await page.getByText("Loading the graph…", { exact: true }).count(), 0);
   }
   await checkNumber(page);
   if (injected.requests) assert(requests.some((value) => injected.requests.test(value)));
+}
+
+async function checkRecovery(page, context, steps) {
+  const lookupPanel = page.locator("#lookup-numbering");
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const graph = /\/data\/graph\.json(?:\?|$)/;
+  await context.route(graph, async (route) => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  await context.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    let halted = false;
+    Worker.prototype.postMessage = function (message) {
+      if (!halted && message.type === "query" && message.params?.subblock === "7719990") {
+        halted = true;
+        window.lookupQueryWithheld = true;
+        return;
+      }
+      return send.call(this, message);
+    };
+  });
+  await page.clock.install();
+  const lookupStart = Date.now();
+  try {
+    await Promise.all([
+      context.waitForEvent("request", { predicate: (request) => graph.test(request.url()), timeout }),
+      page.goto(new URL("#n=7719990716", url).href, { waitUntil: "domcontentloaded" }),
+    ]);
+    await checkAssignments(page);
+    await lookupPanel.getByText("Loading the graph…", { exact: true }).waitFor();
+    assert.equal(await lookupPanel.locator("[data-related-ranges] button").count(), 0);
+    steps.push(`assignments with graph held (${Date.now() - lookupStart} ms)`);
+  } finally {
+    release();
+  }
+  await page.waitForFunction(() => window.lookupQueryWithheld);
+  await page.clock.fastForward(15_500);
+  await lookupPanel.getByText("The graph could not load; the number check still works.", { exact: true }).waitFor();
+  await checkAssignments(page);
+  const retry = lookupPanel.getByRole("button", { name: "Retry graph" });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await checkHolders(page);
+  assert.equal(await retry.isHidden(), true);
+  assert(await openRange(page).evaluate((node) => node === document.activeElement));
+  steps.push("stalled Cypher timed out; keyboard retry restored traversal");
+  await checkHolderTraversal(page);
+  steps.push("editable console reproduced the 689-999 hop");
+  await openRange(page).click();
+  await graphHeading(page, "771-999").waitFor();
+  await relatedRange(page).click();
+  await graphHeading(page, "689-999").waitFor();
+  steps.push("graph hop");
 }
 
 async function run(browser, engine, profile, injected) {
@@ -237,22 +326,26 @@ async function run(browser, engine, profile, injected) {
     const foreign = (requestURL) => /^https?:$/.test(requestURL.protocol) && requestURL.origin !== origin;
     if (sameOriginOnly) await context.route(foreign, (route) => route.abort());
     await injected?.prepare(context, page);
-    if (sameOriginOnly && !injected) {
-      const workerGate = new Promise((resolve) => { releaseWorker = resolve; });
-      await context.route(workerScript, async (route) => {
-        await workerGate;
-        await route.continue();
-      });
+    if (mode === "recovery") {
+      await checkRecovery(page, context, steps);
+    } else {
+      if (sameOriginOnly && !injected) {
+        const workerGate = new Promise((resolve) => { releaseWorker = resolve; });
+        await context.route(workerScript, async (route) => {
+          await workerGate;
+          await route.continue();
+        });
+      }
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+      if (releaseWorker) {
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
+        initialMainTop = await mainTop();
+        releaseWorker();
+      }
+      if (injected) await checkFailure(page, context, injected, requests);
+      else if (mode === "review") await checkReview(page, context, steps);
+      else await checkPath(page, steps);
     }
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout });
-    if (releaseWorker) {
-      await page.evaluate(() => document.fonts.ready.then(() => {}));
-      initialMainTop = await mainTop();
-      releaseWorker();
-    }
-    if (injected) await checkFailure(page, context, injected, requests);
-    else if (mode === "review") await checkReview(page, context, steps);
-    else await checkPath(page, steps);
     assert.deepEqual(pageErrors, []);
     if (!injected) assert.deepEqual(console, []);
     if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
@@ -269,7 +362,7 @@ async function run(browser, engine, profile, injected) {
 }
 
 async function main() {
-  assert(["path", "review", "failures"].includes(mode) && url, "Pass path|review|failures, a demo URL, and optional engine names.");
+  assert(["path", "review", "failures", "recovery"].includes(mode) && url, "Pass path|review|failures|recovery, a demo URL, and optional engine names.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {

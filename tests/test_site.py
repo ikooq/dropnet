@@ -13,6 +13,8 @@ def test_export_site_data(tmp_path):
     data = site.export(make(tmp_path), out, eval_path=tmp_path / "missing.json", top=10, per_pool=3)
     on_disk = json.loads(out.read_text(encoding="utf-8"))
     assert on_disk == data
+    preview = json.loads(out.with_name("numbering-preview.json").read_text(encoding="utf-8"))
+    assert preview == data["numbering"]
     assert data["summary"]["reports"] == 31
     p = data["pools"][0]
     assert p["id"] == "POOL-866771" and len(p["nums"]) == 3
@@ -126,6 +128,9 @@ def test_public_graph_slice_contains_sample_holder_and_fits_size_budget():
     assert path.stat().st_size <= 2_786_668 + 200_000  # main before adding coverage and flag dates
     graph = json.loads(path.read_text(encoding="utf-8"))
     numbering = graph["numbering"]
+    preview = path.with_name("numbering-preview.json")
+    assert preview.stat().st_size < 8_192
+    assert json.loads(preview.read_text(encoding="utf-8")) == numbering
     assert {"block": "771999", "ocn": "965H", "carrier": "FRACTEL, LLC"} in numbering["holders"]
     assert {"subblock": "7719990", "block": "771999", "ocn": "850D", "carrier": "ONVOY, LLC"} in numbering["subblocks"]
     pool_blocks = {p["block"] for p in graph["pools"]}

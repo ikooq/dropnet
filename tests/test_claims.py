@@ -23,7 +23,8 @@ def copy_project(tmp_path):
 def test_a_changed_number_in_the_text_is_reported(tmp_path):
     root = copy_project(tmp_path)
     readme = root / "README.md"
-    readme.write_text(readme.read_text(encoding="utf-8").replace("**14.3%**", "**15.3%**", 1), encoding="utf-8")
+    readme.write_text(readme.read_text(encoding="utf-8").replace("**Result:** 4.3% → 14.3%",
+                                                                 "**Result:** 4.3% → 15.3%", 1), encoding="utf-8")
     problems = claims.check(root)
     assert any("README.md" in p and "says 15.3, data says 14.3" in p for p in problems)
 
@@ -120,7 +121,7 @@ def test_submission_mode_fails_on_the_video_placeholder(tmp_path):
     root = copy_project(tmp_path)
     assert claims.check(root) == []
     assert claims.check(root, submission=True, links=False) == [
-        "README.md:13: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced",
+        f"README.md:{next(i for i, line in enumerate((root / 'README.md').read_text(encoding='utf-8').splitlines(), 1) if 'VIDEO_LINK_BEFORE_SUBMITTING' in line)}: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced",
         "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
     readme = root / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",

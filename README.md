@@ -100,6 +100,8 @@ FAQ). Then:
 
 ### Evaluation and tests
 
+Run the commands below from the repository root.
+
 `serve` keeps its terminal busy. Run these in a second terminal with the venv activated (or stop `serve` with Ctrl+C
 first):
 

@@ -1,29 +1,55 @@
-# Dropnet
+# Dropnet — follow the pattern, not just the number
 
-Dropnet helps an analyst decide which six-digit phone ranges to review. It links unverified FTC complaints to NANPA
-numbering assignments, then lets you follow a range through its holder to other flagged ranges.
+**An open-source investigation tool for unwanted-call patterns.** Dropnet connects 296,273 FTC complaint records with NANPA numbering assignments in an embedded Relate graph, so analysts can explore a reported phone number, its six-digit range, and related carrier holdings.
 
-**Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
-14.5%, so the gain is from watching ranges, not from our ranking). What Dropnet adds is the graph: who holds each range,
-and which other flagged ranges share that holder.
+[![Try the live browser demo](https://img.shields.io/badge/Live_demo-Try_in_browser-167a66?style=for-the-badge)](https://ikooq.github.io/dropnet/#n=7719990716)
+[![Reproduce the evidence](https://img.shields.io/badge/Evidence-Reproducible-394a62?style=for-the-badge)](docs/EVIDENCE.md)
+[![CI](https://github.com/ikooq/dropnet/actions/workflows/ci.yml/badge.svg)](https://github.com/ikooq/dropnet/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[**Check 771-999-0716 in the browser**](https://ikooq.github.io/dropnet/#n=7719990716) ·
-[Compare manual review budgets](https://ikooq.github.io/dropnet/triage/) · [Run locally](#run-locally)
+[![Dropnet number lookup: phone number, reported range, and graph context](docs/img/app-lookup.png)](https://ikooq.github.io/dropnet/#n=7719990716)
 
-![Video: coming before Dec 9](https://img.shields.io/badge/Video-coming_before_Dec_9-30363d?style=for-the-badge)<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace this badge with [![Video, 2 minutes](https://img.shields.io/badge/Video-2_minutes-30363d?style=for-the-badge)](the video URL) -->
+**[Explore the demo](https://ikooq.github.io/dropnet/#n=7719990716)** · **[See the graph](https://ikooq.github.io/dropnet/#n=7719990716)** · **[Compare the review queues](https://ikooq.github.io/dropnet/triage/)** · **[Run locally](#run-locally)**
 
-### The one-minute walkthrough
+> **Important:** FTC complaints are unverified, caller ID can be spoofed, and number assignments do not identify who made a call. Dropnet helps prioritize *manual investigation*; it does not prove fraud or block callers.
 
-1. Check [771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716). See the complaint concentration and the distinct FRACTEL prefix and ONVOY thousand-number assignments.
-2. Open its range in the graph and follow OCN `965H` to `689-999`. Use the numbered complaint facts for manual review.
-3. Compare how many candidates were flagged the following week at the same review budget, with and without using the holder to break exact ties. [Replay method and results](docs/EVIDENCE.md#review-budget-replay)
+## Why investigate ranges?
 
-<details>
-<summary>Preview the walkthrough</summary>
+Most reported caller IDs appear only once. Looking at the first six digits can reveal clusters that an exact-number list misses. Dropnet then connects those ranges to **NANPA-listed holders**, assignments, complaint evidence and nearby graph relationships.
 
-![Checking 771-999-0716 in the browser demo and following its holder to a second range](docs/img/demo.gif)
+| Evidence from the documented historical evaluation | Result |
+| --- | --- |
+| FTC complaint records in the project dataset | **296,273** |
+| Unique reported phone numbers | **248,930** |
+| Later complaints matched by repeat-number rules | **4.3%** |
+| Later complaints matched with flagged geographic ranges added | **14.3%** |
+| Equal-budget simple range ranking | **14.5%** |
 
-</details>
+The improvement over number-only rules comes from **including ranges**, not from Dropnet's ranking outperforming a simple one. These are complaint matches—not verified scams or prevention rates. [Methods, equal-budget comparison and caveats](docs/EVIDENCE.md#equal-budget-comparison).
+
+## Try the demo in 60 seconds
+
+1. **[Check the example number 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716)** to see reports and the surrounding six-digit range.
+2. **Open its range in the graph.** Follow the NANPA-listed holder and explore other flagged ranges linked through the same holder. The browser demo uses a smaller sample graph than the full local dataset.
+3. **[Compare review queues](https://ikooq.github.io/dropnet/triage/)** to see where adding holder context helped or hurt at the same review budget.
+4. **[Inspect the evidence](docs/EVIDENCE.md)** or reproduce the evaluation locally; results include counterexamples and limitations.
+
+![Short walkthrough of Dropnet's browser demo](docs/img/demo.gif)
+
+### How it works
+
+```text
+FTC complaints ──> Reported numbers ──> Six-digit ranges
+                                            │
+NANPA numbering assignments ────────────────┘
+                                            │
+                                   Relate graph (Cypher)
+                                     /       |       \
+                              Browser     Local app    MCP tools
+                              (WASM)      (Python)     for agents
+```
+
+The public demo runs in the browser, with no account or API key. For the full graph and optional agent integrations, see [Run locally](#run-locally) and [How it uses Relate](#how-it-uses-relate).
 
 ## What it found
 

@@ -13,6 +13,9 @@
 
 > **Important:** FTC complaints are unverified, caller ID can be spoofed, and number assignments do not identify who made a call. Dropnet helps prioritize *manual investigation*; it does not prove fraud or block callers.
 
+**Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
+14.5%, so the gain is from watching ranges, not from our ranking). The value is the graph around each range and the evidence supporting manual review.
+
 ## Why investigate ranges?
 
 Most reported caller IDs appear only once. Looking at the first six digits can reveal clusters that an exact-number list misses. Dropnet then connects those ranges to **NANPA-listed holders**, assignments, complaint evidence and nearby graph relationships.

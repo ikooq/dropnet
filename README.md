@@ -7,6 +7,8 @@
 [![CI](https://github.com/ikooq/dropnet/actions/workflows/ci.yml/badge.svg)](https://github.com/ikooq/dropnet/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![Video: coming before Dec 9](https://img.shields.io/badge/Video-coming_before_Dec_9-30363d?style=for-the-badge)<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace this badge with a real video link after recording -->
+
 [![Dropnet number lookup: phone number, reported range, and graph context](docs/img/app-lookup.png)](https://ikooq.github.io/dropnet/#n=7719990716)
 
 **[Explore the demo](https://ikooq.github.io/dropnet/#n=7719990716)** · **[See the graph](https://ikooq.github.io/dropnet/#n=7719990716)** · **[Compare the review queues](https://ikooq.github.io/dropnet/triage/)** · **[Run locally](#run-locally)**

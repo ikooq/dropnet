@@ -58,7 +58,7 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     ("holder review queue", r"first 500 ranges, (\d+) were flagged later when the holder broke ties, against (\d+) by "
      r"complaints alone", ("q500_with", "q500_without"), ("README", "devpost")),
     ("headline (README)", r"\*\*Result:\*\* (\d+\.\d)% → (\d+\.\d)% of later complaints.{0,80}?a simple range ranking: "
-     r"(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
+     r"\s*(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
     ("headline (devpost)", r"matched (\d+\.\d)% with repeat numbers alone and (\d+\.\d)% with flagged ranges added\. "
      r"A simple range ranking does as well \((\d+\.\d)%\)", ("base", "geo", "naive"), ("devpost",)),
     # FCC

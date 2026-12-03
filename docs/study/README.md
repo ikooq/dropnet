@@ -6,7 +6,7 @@ what you do.
 ## Once, before the first session
 
 1. Check the demo can answer the timing tasks: in `key.json`, `answerable_in_demo` must be `true` for T3 and T6.
-   If not, run the study without T3 and T6 (four tasks) and tell Claude, so the report says so.
+   If not, run the study without T3 and T6 (four tasks), remove those rows from the recording file, and note why.
 2. On the laptop the participant will use:
    - open `A-complaints.csv` and `A-holders.csv` in a spreadsheet (Excel, LibreOffice or Google Sheets), each in its
      own tab or window;
@@ -16,6 +16,8 @@ what you do.
 3. Have [SHEET.md](SHEET.md) printed or open for yourself, and a clock with seconds.
    Record the demo revision before the first session and use that revision for all participants. The demo's
    **Find a six-digit range** control opens any range in the browser graph slice, including both timing cases.
+4. Copy [results-template.csv](results-template.csv) to `docs/study/results.csv`. It has 24 blank answer rows
+   in the scheduled order for P1–P4. Fill in the existing rows as each session runs.
 
 ## Each session
 
@@ -34,7 +36,8 @@ what you do.
 
 ## After all sessions
 
-1. Copy every row into `docs/study/results.csv` (the columns of [results-template.csv](results-template.csv)).
+1. Check that each completed task has start and end times, the answer, and confidence. Remove unused participant rows
+   if you ran three sessions. Keep the CSV with the moderator.
 2. Run `python scripts/study.py score docs/study/results.csv`. It writes `RESULTS.md` and `RESULTS.json`.
 3. Use the aggregate results from `RESULTS.md` in EVIDENCE, the README and the submission. The task breakdown
    shows accuracy and median time for the shared-holder question separately. Keep the per-answer CSV and JSON

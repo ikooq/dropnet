@@ -2,9 +2,7 @@
 
 **Tagline:** Dropnet helps analysts decide which phone ranges to review by connecting FTC complaints and NANPA carrier assignments in Relate.
 
-**Video:** coming before Dec 9<!-- VIDEO_LINK_BEFORE_SUBMITTING: replace with the video URL -->
-
-**Demo:** https://ikooq.github.io/dropnet/ (try 771-999-0716)
+**[Live demo: investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Open its range and follow OCN 965H to 689-999.
 
 **Code:** https://github.com/ikooq/dropnet
 
@@ -20,7 +18,7 @@
 
 [Try the review budget replay](https://ikooq.github.io/dropnet/triage/). Choose a week and a queue size to see when shared-holder context improved the queue and when it cost places. The seven-day replay reports every window and counts the flagged candidates displaced by the tie-break. [Replay method](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
 
-[Try the demo, no install](https://ikooq.github.io/dropnet/) · [Every result, its method and its limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md)
+[Try the example, no install](https://ikooq.github.io/dropnet/#n=7719990716) · [Every result, its method and its limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md)
 
 ## Inspiration
 
@@ -45,12 +43,12 @@ Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Re
 | **Fresh data:** 29,549 complaints filed Nov 13–16, after our snapshot ended | 3.6% | **13.2%** |
 | **Fresh data, calls in the new period** (21,834) | 3.3% | **11.8%** |
 
-**What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; the filter leaves out reports whose caller ID copies the consumer's own area code, a common sign of a faked local number; its effect on the people whose numbers are faked was not measured. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](EVIDENCE.md#equal-budget-comparison)
+**What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; the filter leaves out reports whose caller ID copies the consumer's own area code, a common sign of a faked local number; its effect on the people whose numbers are faked was not measured. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#equal-budget-comparison)
 
-**Who holds the ranges.** One graph traversal per question: four of the 15 holders with the most flagged ranges hold 20 or more flagged ranges per 100 ranges they hold (21 to 74), the three largest wireless carriers about 1. Using only complaints before Nov 2, unflagged ranges held by the 10 leading holders became flagged later 7.5% of the time, against 2.1% for all others (3.7×; 3.2×–4.1× from four start days). Matched on earlier complaints and area code, that falls to 1.22× (1.14–1.31) after matching: most of the gap was the complaints already there. In a review queue of the first 500 ranges, 302 were flagged later when the holder broke ties, against 270 by complaints alone. A holder issued numbers; it is not the caller. [Method and limits](EVIDENCE.md#who-holds-flagged-ranges)
+**Who holds the ranges.** One graph traversal per question: four of the 15 holders with the most flagged ranges hold 20 or more flagged ranges per 100 ranges they hold (21 to 74), the three largest wireless carriers about 1. Using only complaints before Nov 2, unflagged ranges held by the 10 leading holders became flagged later 7.5% of the time, against 2.1% for all others (3.7×; 3.2×–4.1× from four start days). Matched on earlier complaints and area code, that falls to 1.22× (1.14–1.31) after matching: most of the gap was the complaints already there. In a review queue of the first 500 ranges, 302 were flagged later when the holder broke ties, against 270 by complaints alone. A holder issued numbers; it is not the caller. [Method and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#who-holds-flagged-ranges)
 
 - **Early warning:** replaying 239,932 complaints day by day with only the previous days' knowledge, a number blocklist knew 2.6% of them, the range rule 11.9%. 23,726 numbers first appeared in a range Dropnet had already flagged.
-- **Frozen-list evaluation:** on Nov 23 we froze the rule's output (5,765 geographic ranges, 23,740 repeat numbers) with SHA-256 hashes, the test set and the pass marks. The unchanged lists are scored on Dec 8 using complaints filed after Nov 18, a window that begins before the public commit. [Protocol](prediction/README.md)
+- **Frozen-list evaluation:** on Nov 23 we froze the rule's output (5,765 geographic ranges, 23,740 repeat numbers) with SHA-256 hashes, the test set and the pass marks. The unchanged lists are scored on Dec 8 using complaints filed after Nov 18, a window that begins before the public commit. [Protocol](https://github.com/ikooq/dropnet/blob/main/docs/prediction/README.md)
 - **Not one lucky split:** ranges led from all 27 start days we tried, by at least 2.6×.
 - **A second agency, with a fair control:** 49 of our 50 largest ranges also appear in the FCC's complaint data, against 9% of random ranges, but random ranges are an easy control: no unflagged range is as busy as those 50. Compared with unflagged ranges that had the same number of FTC complaints and numbers in the same area code, flagged ranges appear in FCC complaints 1.54× as often (1.43–1.67; 4,110 of 6,091 flagged ranges have such a twin). [Method](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#fcc-cross-check-with-a-fair-control)
 - **Search (optional local embeddings, `pip install -e .[semantic]`):** the right complaint category in 78% of the top 10 results, against 29% for full-text alone.
@@ -85,6 +83,4 @@ Built with substantial help from AI coding agents (Claude Code by Anthropic, and
 
 - **My own work:** the idea and the choice of data (FTC and FCC complaints, NANPA numbering records); the direction of every step: I set the tasks, read and accepted or rejected the agents' changes, and checked the results; part of the code, written by hand; and the blinded expert review of 30 ranges, which I organised with an outside reviewer.
 - **AI-assisted:** much of the code, the tests and the documentation, running the evaluations, and the demo page.
-<!-- Add the video production disclosure here once the entrant confirms how the recording was made. -->
-
 I am responsible for the result, including its originality and license compliance.

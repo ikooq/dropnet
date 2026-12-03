@@ -24,6 +24,16 @@ KEY = {"tasks": [
 ]}
 
 
+def test_recording_template_has_the_four_counterbalanced_sessions():
+    with (ROOT / "docs/study/results-template.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    actual = [(row["participant"], row["task"], row["condition"]) for row in rows]
+    task_ids = {(t["set"], t["type"]): t["id"] for t in KEY["tasks"]}
+    assert actual == [(f"P{p}", task_ids[step["set"], step["type"]], step["condition"])
+                      for p in range(1, 5) for step in study.schedule(p)]
+    assert all(not row[entry] for row in rows for entry in ("start", "end", "answer", "confidence"))
+
+
 def test_schedule_counterbalances_sets_conditions_and_order():
     plans = [study.schedule(p) for p in range(1, 5)]
     for plan in plans:

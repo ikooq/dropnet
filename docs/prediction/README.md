@@ -1,9 +1,8 @@
 # Pre-registered forward test
 
-On 2026-11-23 Dropnet's rule was run on every FTC Do Not Call file published up to that day and its output was frozen
-here, before any of the complaints it will be judged on existed. The git commit that adds this folder (and its copy on
-GitHub) is the timestamp; `manifest.json` holds SHA-256 hashes of the frozen lists and of every training file, and
-`check` refuses to run if a list has changed.
+On 2026-11-23 Dropnet froze the outputs from the training files dated through 2026-11-19. The commit adding this folder
+records the freeze. `manifest.json` holds SHA-256 hashes of the frozen lists and every training file. `check` refuses
+to run if a list has changed.
 
 ## What is frozen
 
@@ -21,7 +20,10 @@ Every FTC daily file published after 2026-11-19 and available on **2026-12-08**,
 2026-11-18. A second count keeps only complaints whose call date is also after 2026-11-18 and not after the filing date.
 Nothing is learned from the test files; the lists above are used as they are.
 
-## Hypotheses, stated before the data exist
+The primary filing window begins on November 19 and includes dates before the November 23 public freeze. The report
+also gives the secondary result on filings after the public freeze.
+
+## Hypotheses fixed with the lists
 
 1. Numbers + geographic ranges match **at least 2×** the complaints that numbers alone match.
 2. The same holds on the call-date subset.

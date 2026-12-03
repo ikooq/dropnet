@@ -1,24 +1,24 @@
 # Submission checklist (not part of the Devpost text)
 
-Deadline: 2026-12-09. Check the exact hour on the Devpost page. The forward test is scored on 2026-12-08 first:
-see [prediction/RUNBOOK.md](prediction/RUNBOOK.md).
+Internal target: December 9, 2026. The official deadline is December 11, 2026 at 6:00 p.m. PST
+(December 12 at 07:00 in Qyzylorda). [Official rules](https://relate.devpost.com/rules)
+
+The forward test is scheduled for December 8. See the [runbook](prediction/RUNBOOK.md).
 
 ## Before you open the form
 
-1. The video is under 2:00, uploaded (YouTube unlisted or Vimeo) and plays without signing in.
-2. Replace the "Video: coming before Dec 9" badge and its `VIDEO_LINK_BEFORE_SUBMITTING` comment in `README.md`
-   with the linked badge the comment shows, and the same line in `docs/devpost.md` with the video URL.
-3. In `docs/devpost.md`, "AI-assisted development", replace the video disclosure comment with an accurate account
-   of who recorded the screen and voice and how the video was produced.
-4. If the forward test has been scored, its result sentence is in README, EVIDENCE and devpost (RUNBOOK step 4).
-5. Run, and get `claims: OK` from both:
+1. Use the [working browser demo](https://ikooq.github.io/dropnet/#n=7719990716) as the demonstration.
+2. If adding an optional video, record and edit it yourself, keep it at or under two minutes, check that it plays
+   without a login, and disclose how you made it in the submission.
+3. If the forward test has been scored, add its result to README, EVIDENCE and the submission following the runbook.
+4. Run both checks and look for `claims: OK`:
 
    ```powershell
    python -m dropnet check-claims --graph
    python -m dropnet check-claims --submission
    ```
 
-6. Merge everything into `main` and open https://ikooq.github.io/dropnet/#n=7719990716 in a private window.
+5. Open the demo in a private window. Follow OCN 965H to 689-999 and run the Cypher traversal.
 
 ## Form fields
 
@@ -28,17 +28,17 @@ see [prediction/RUNBOOK.md](prediction/RUNBOOK.md).
 | Elevator pitch | the **Tagline** line of `docs/devpost.md` (under 200 characters) |
 | About the project | `docs/devpost.md` from "In short" to the end |
 | Built with | the "Built with" section of `docs/devpost.md` |
-| Try it out | https://ikooq.github.io/dropnet/ and https://github.com/ikooq/dropnet |
-| Video demo | the video link |
+| Try it out | https://ikooq.github.io/dropnet/#n=7719990716 and https://github.com/ikooq/dropnet |
+| Video demo | Optional if using the working demo link |
 
 ## Image gallery, in this order (the first is the cover)
 
-1. `docs/img/demo.gif`: 15-second walk-through in the public demo (number, its two holders, the range graph, a range
+1. `docs/img/demo-holder-walkthrough.png` shows FRACTEL, ONVOY and the link to 689-999 in the public demo.
+2. `docs/img/demo.gif` shows the 15-second walkthrough (number, its two holders, the range graph, a range
    sharing the holder's OCN, the carrier table)
-2. `docs/img/demo-check.png`: number check with the flag date, the prefix holder, the 1,000-block assignee and the
+3. `docs/img/demo-check.png` shows the number check with the flag date, the prefix holder, the 1,000-block assignee and the
    ranges sharing OCN 965H ("7 of 606 shown")
-3. `docs/img/app-graph.png`: a range linked to other flagged ranges through its holder
-4. `docs/img/holders.png`: who holds flagged ranges
-5. `docs/img/demo-early.png`: the 365-826 timeline
-6. `docs/img/app-lookup.png`: a number's prefix holder and 1,000-block assignee
-7. `docs/img/architecture.png`: data flow (Devpost does not take SVG)
+4. `docs/img/app-graph.png` shows a range linked to other flagged ranges through its holder.
+5. `docs/img/holders.png` shows the carrier ranking.
+6. `docs/img/demo-early.png` shows the 365-826 timeline.
+7. `docs/img/architecture.png` shows the data flow.

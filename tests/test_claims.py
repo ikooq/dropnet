@@ -120,18 +120,14 @@ def test_headlines_are_checked(tmp_path):
 def test_submission_mode_fails_on_the_video_placeholder(tmp_path):
     root = copy_project(tmp_path)
     assert claims.check(root) == []
-    assert claims.check(root, submission=True, links=False) == [
-        f"README.md:{next(i for i, line in enumerate((root / 'README.md').read_text(encoding='utf-8').splitlines(), 1) if 'VIDEO_LINK_BEFORE_SUBMITTING' in line)}: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced",
-        "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
-    readme = root / "README.md"
-    readme.write_text(readme.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
-                                                                 "https://youtu.be/example"), encoding="utf-8")
-    assert claims.check(root, submission=True, links=False) == [
-        "docs/devpost.md:5: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
-    devpost = root / "docs/devpost.md"
-    devpost.write_text(devpost.read_text(encoding="utf-8").replace("VIDEO_LINK_BEFORE_SUBMITTING",
-                                                                   "https://youtu.be/example"), encoding="utf-8")
     assert claims.check(root, submission=True, links=False) == []
+    relative = "docs/devpost.md"
+    path = root / relative
+    with path.open("a", encoding="utf-8") as file:
+        file.write("\n<!-- VIDEO_LINK_BEFORE_SUBMITTING -->\n")
+    line = len(path.read_text(encoding="utf-8").splitlines())
+    assert claims.check(root, submission=True, links=False) == [
+        f"{relative}:{line}: placeholder VIDEO_LINK_BEFORE_SUBMITTING not replaced"]
 
 
 def test_unmeasured_outcomes_are_reported(tmp_path):
@@ -186,13 +182,14 @@ def test_link_check_reports_file_and_line_and_skips_comments_and_local_servers(t
     assert claims.link_problems(tmp_path, texts, online=False, fetch=fetch) == problems[:2]
 
 
-def test_video_badge_is_not_a_link_until_the_video_exists():
+def test_readme_and_social_cards_use_the_current_walkthrough_screenshot():
+    image = "img/demo-holder-walkthrough.png"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    if "VIDEO_LINK_BEFORE_SUBMITTING" in readme:
-        line = next(x for x in readme.splitlines() if "VIDEO_LINK_BEFORE_SUBMITTING" in x)
-        visible = claims.COMMENT.sub("", line)
-        assert "Video" in visible and "](" in visible  # the badge image is there
-        assert not visible.startswith("[") and visible.count("](") == 1  # ...but it is not wrapped in a link
+    html = (ROOT / "docs/index.html").read_text(encoding="utf-8")
+    assert f"](docs/{image})](https://ikooq.github.io/dropnet/#n=7719990716)" in readme
+    for attribute in ('property="og:image"', 'name="twitter:image"'):
+        assert f'{attribute} content="https://ikooq.github.io/dropnet/{image}"' in html
+    assert (ROOT / "docs" / image).is_file()
 
 
 def test_lines_quoted_from_the_demo_match_its_data(tmp_path):

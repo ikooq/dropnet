@@ -12,3 +12,5 @@ data/vault/.cypherlite*
 data/vault/index.md
 data/vault/log.md
 brag-output*/
+/docs/study/results.csv
+/docs/study/RESULTS.json

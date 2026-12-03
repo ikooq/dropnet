@@ -1,4 +1,8 @@
 import gzip
+import io
+import urllib.error
+
+import pytest
 
 from dropnet.ftc import fetch
 
@@ -32,3 +36,37 @@ def test_fetch_downloads_gzips_and_skips_existing(tmp_path):
 def test_fetch_limits_days(tmp_path):
     get = lambda url: PAGE if url == fetch.INDEX_URL else "h\n"
     assert len(fetch.fetch(tmp_path, days=1, get=get)) == 1
+
+
+def test_http_get_retries_transient_503():
+    attempts = 0
+    sleeps = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+    def fake_urlopen(req, timeout=60):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+        return _Resp(b"ok")
+
+    assert fetch._http_get("https://example.com", retries=3, backoff=0.5,
+                           urlopen=fake_urlopen, sleep=sleeps.append) == "ok"
+    assert attempts == 3
+    assert sleeps == [0.5, 1.0]
+
+
+def test_http_get_does_not_retry_404():
+    attempts = 0
+
+    def fake_urlopen(req, timeout=60):
+        nonlocal attempts
+        attempts += 1
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    with pytest.raises(urllib.error.HTTPError):
+        fetch._http_get("https://example.com", retries=3, urlopen=fake_urlopen, sleep=lambda _: None)
+    assert attempts == 1

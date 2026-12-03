@@ -260,15 +260,15 @@ async function renderPrereg() {
   if (!m) return;
   const res = Date.now() >= Date.parse("2026-12-08T00:00:00Z") ? await get("prediction/result-2026-12-08.json?v=" + DATA_V) : null;
   const fr = m.frozen, tr = m.training, toll = fr.ranges - fr.geographic_ranges;
-  $("#prereg-lede").textContent = `On ${day(m.frozen_on, true)}, Dropnet's rule was run on every FTC file published so far and its
-    output was frozen in a public commit, with the test set and the pass marks written down before the complaints it will be
-    judged on existed. Nothing is re-learned: the lists are scored exactly as they are.`;
+  $("#prereg-lede").textContent = `Dropnet froze its lists and recorded the test and pass marks on ${day(m.frozen_on, true)}.
+    The primary filing window starts after the training cutoff on ${day(tr.last_filing_day)} and includes some dates before
+    the public freeze. The report also scores the later filing subset. Both use the frozen lists.`;
   $("#prereg-facts").innerHTML = [
     ["Frozen", day(m.frozen_on, true)],
     ["Learned from", `${fmt(tr.reports)} complaints in ${tr.files} daily files, ${day(tr.first_file)} to ${day(tr.last_file)}`],
     ["Frozen lists", `${fmt(fr.geographic_ranges)} geographic ranges, ${fmt(toll)} toll-free ranges, ${fmt(fr.numbers)} repeat numbers`],
     ["Test set", `complaints filed after ${day(tr.last_filing_day)}, in files published after ${day(tr.last_file)}`],
-    ["Scored", res ? `Dec 8, 2026, on ${fmt(res.filed_after_freeze.complaints)} complaints` : "Dec 8, 2026"],
+    ["FTC file cutoff", res ? `Dec 8, 2026 · ${fmt(res.filed_after_freeze.complaints)} complaints scored` : "Dec 8, 2026"],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
   const f = res?.filed_after_freeze, c = res?.called_after_freeze;
   const seen = f && f.never_seen_numbers.complaints ? f.never_seen_numbers.in_a_frozen_geographic_range / f.never_seen_numbers.complaints : null;

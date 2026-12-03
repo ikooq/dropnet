@@ -108,7 +108,7 @@ And the effect on legitimate callers is unknown, because the FTC data hold none.
 
 **How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
 check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.
-A forward test was frozen on Nov 23, before its data existed, and is scored on Dec 8.
+The test uses lists frozen on Nov 23 and scores FTC files through Dec 8. It reports the post-freeze filing subset separately.
 [Evidence index](docs/EVIDENCE.md) · [Pre-registration](docs/prediction/README.md)
 
 ## Run locally

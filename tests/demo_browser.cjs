@@ -82,7 +82,7 @@ async function checkPath(page, steps) {
   steps.push("early");
   await page.goto(new URL("#prereg", url).href);
   await page.locator("#prereg").getByRole("heading", { name: "Forward test with frozen rules" }).waitFor();
-  await page.locator("#prereg-lede").getByText(/includes some dates before the public freeze/).waitFor();
+  assert.match(await page.locator("#prereg-lede").innerText(), /includes some dates before\s+the public freeze/);
   assert.equal(await page.locator("#prereg-tests li").count(), 3);
   steps.push("forward test");
   await page.locator("#q-text").fill("MATCH (b:Block) RETURN count(b) AS ranges");

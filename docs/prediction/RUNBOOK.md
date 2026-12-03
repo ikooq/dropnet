@@ -4,13 +4,15 @@ The lists in this folder were frozen on 2026-11-23. The test set is fixed in [RE
 file dated after 2026-11-19 and available on **2026-12-08**. Run these steps on 2026-12-08 or later, and before about
 2026-12-31: the FTC page lists only the last ~25 business days, so later the first test files drop off it.
 
-## Timetable for 2026-12-08 (submission deadline 2026-12-09)
+## Timetable for the December 8 FTC snapshot
 
-"Available on 2026-12-08" is read in US Eastern time, the FTC's. Check the exact deadline hour on the Devpost page.
+"Available on 2026-12-08" is read in US Eastern time, the FTC's. Capture the final inputs just after that day closes
+so that the full December 8 window is covered. December 9 is the team's internal target. The official submission
+deadline is December 11, 2026 at 6:00 p.m. PST (December 12 at 07:00 in Qyzylorda). [Official rules](https://relate.devpost.com/rules)
 
 | When (US Eastern) | Local UTC+5 | Step | Time it took in the rehearsal |
 |---|---|---|---|
-| Dec 8, 12:00–20:00 | Dec 8 22:00 – Dec 9 06:00 | 1–2: update, download the test files | 30 s (22 files listed) |
+| Just after Dec 9, 00:00 | Just after Dec 9, 10:00 | 1–2: update, download the test files through the Dec 8 cutoff | 30 s (22 files listed) |
 | right after | | 3: dry run, then the real run | 5 s |
 | right after | | 4: add the result sentence to README, EVIDENCE, devpost | 10–15 min by hand |
 | right after | | 5: `check-claims --graph`, pytest, commit, push | 3 min |

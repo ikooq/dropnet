@@ -3,7 +3,7 @@
 Internal target: December 9, 2026. The official deadline is December 11, 2026 at 6:00 p.m. PST
 (December 12 at 07:00 in Qyzylorda). [Official rules](https://relate.devpost.com/rules)
 
-The forward test is scheduled for December 8. See the [runbook](prediction/RUNBOOK.md).
+The forward test uses FTC files through December 8. See the [runbook](prediction/RUNBOOK.md) for when to score it.
 
 ## Before you open the form
 
@@ -18,7 +18,17 @@ The forward test is scheduled for December 8. See the [runbook](prediction/RUNBO
    python -m dropnet check-claims --submission
    ```
 
-5. Open the demo in a private window. Follow OCN 965H to 689-999 and run the Cypher traversal.
+
+## Check the live demo after publication
+
+1. Open the [worked example](https://ikooq.github.io/dropnet/#n=7719990716) in a private window. Check that the
+   result lists FRACTEL as the prefix holder and ONVOY as the 1,000-number block assignee.
+2. Select **Open range 771-999 in graph**, then choose **689-999** under the ranges sharing OCN 965H.
+3. Select **Back to number result**, expand **The Cypher behind this**, and select **Run this traversal in Cypher**.
+   Check that the result includes `689999` in the `related_block` column.
+
+The [Public demo health workflow](https://github.com/ikooq/dropnet/actions/workflows/demo-health.yml) runs the
+browser walkthrough on Chromium, Firefox and WebKit.
 
 ## Form fields
 

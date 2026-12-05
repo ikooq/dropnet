@@ -27,10 +27,12 @@ let data, cy, graphReady, graphFailed, requestGraph, lookupTrip, renderer, lates
 function updateReturnControls(id) {
   $(".graph-navigation").hidden = !lookupTrip;
   $("#return-range").hidden = !lookupTrip || lookupTrip.range === id;
+  $("#return-range").textContent = lookupTrip?.replay ? "Back to first range" : "Back to checked range";
+  $("#return-lookup").textContent = lookupTrip?.replay ? "Back to range verification" : "Back to number result";
 }
 
-function openFromLookup(range, id, trigger) {
-  lookupTrip = { range, trigger };
+function openFromLookup(range, id, trigger, replay = false) {
+  lookupTrip = { range, trigger, replay };
   openPool(id, true);
 }
 
@@ -306,6 +308,76 @@ function numberingFor(block, subblock = "") {
   return q(NUMBERING_QUERY, { block, subblock });
 }
 
+const REPLAY_QUERY = `MATCH (:Pool)-[:USES_BLOCK]->(start:Block {npa_nxx: $start})
+  -[:HELD_BY]->(c:Carrier {ocn: $ocn})<-[:HELD_BY]-(related:Block {npa_nxx: $related})<-[:USES_BLOCK]-(:Pool)
+MATCH (c)-[:PART_OF]->(g:CarrierGroup)
+RETURN DISTINCT start.npa_nxx AS start, c.ocn AS ocn, g.name AS holder, related.npa_nxx AS related`;
+
+function replayUrl(start, related, ocn) {
+  const url = new URL(location.pathname, location.origin);
+  url.hash = `review=${start}.${related}.${ocn}`;
+  return url.href;
+}
+
+function runInConsole(query, params) {
+  $("#q-text").value = query;
+  queryParams = params;
+  $("#q-text").focus();
+  run();
+}
+
+let latestReplay = 0;
+async function renderReplay(focus = true) {
+  const request = ++latestReplay;
+  const panel = $("#replay-review");
+  panel.hidden = !location.hash.startsWith("#review=");
+  if (panel.hidden) return;
+  ++latestLookup;
+  $("#num-out").replaceChildren();
+  $("#num-in").value = "";
+  $("#num-status").textContent = "";
+  lookupTrip = null;
+  updateReturnControls();
+  const actions = $("#replay-actions"), status = $("#replay-status"), retry = $("#replay-retry");
+  actions.hidden = retry.hidden = true;
+  $("#replay-claim").textContent = "";
+  status.textContent = "Verifying in the browser graph…";
+  if (focus) $("#replay-title").focus();
+  const hint = /^#review=([2-9]\d{5})\.([2-9]\d{5})\.([A-Z0-9]{4})$/.exec(location.hash);
+  if (!hint || hint[1] === hint[2]) {
+    status.textContent = "This review link is invalid. Ask the sender to copy the review summary again.";
+    return;
+  }
+  const [, start, related, ocn] = hint;
+  const params = { start, related, ocn };
+  $("#replay-claim").textContent = `${prefixOf(start)} → holder OCN ${ocn} ← ${prefixOf(related)}.`;
+  try {
+    const [row] = await q(REPLAY_QUERY, params);
+    if (request !== latestReplay) return;
+    if (!row) {
+      status.textContent = "This snapshot did not verify the shared holder. One of the ranges may be outside the browser graph.";
+      return;
+    }
+    status.textContent = `Verified in Relate. Both flagged ranges share ${row.holder} (OCN ${row.ocn}) in this snapshot.`;
+    for (const [button, range] of [["#replay-start", start], ["#replay-related", related]]) {
+      const target = $(button);
+      target.textContent = `Open range ${prefixOf(range)} in graph`;
+      target.onclick = () => openFromLookup(`POOL-${start}`, `POOL-${range}`, target, true);
+    }
+    $("#replay-cypher").onclick = () => runInConsole(REPLAY_QUERY, params);
+    actions.hidden = false;
+  } catch {
+    if (request !== latestReplay) return;
+    status.textContent = "The graph could not verify the link. Try again when it is available.";
+    retry.hidden = false;
+  }
+}
+
+$("#replay-retry").addEventListener("click", () => {
+  if (graphFailed) connectGraph();
+  renderReplay();
+});
+
 function reviewPeer(block, matches) {
   // Prefer the published walkthrough when the live traversal includes that range.
   return (block === "771999" && matches.find((row) => row.related_block === "689999"))
@@ -375,12 +447,7 @@ function renderNumbering(target, block, matches, subblock = "", live = true) {
     details.hidden = false;
     const params = { block, subblock };
     details.querySelector("code").textContent = NUMBERING_QUERY;
-    details.querySelector("[data-run-numbering-query]").addEventListener("click", () => {
-      $("#q-text").value = NUMBERING_QUERY;
-      queryParams = params;
-      $("#q-text").focus();
-      run();
-    });
+    details.querySelector("[data-run-numbering-query]").addEventListener("click", () => runInConsole(NUMBERING_QUERY, params));
   }
   target.replaceChildren(panel);
 }
@@ -411,6 +478,11 @@ async function renderLookupNumbering(target, block, subblock, review) {
         review.peer = reviewPeer(block, matches);
         renderNumbering(assignment, block, matches, subblock);
         addReviewContext(block, matches[0], assignment.querySelector("[data-featured-range], [data-full-ocn-list][href]"));
+        if (review.peer) {
+          const link = $("[data-review-replay]");
+          link.href = replayUrl(block, review.peer.related_block, review.assignment.ocn);
+          link.hidden = false;
+        }
       }
       const restoreFocus = document.activeElement === retry;
       retry.hidden = true;
@@ -723,7 +795,10 @@ function reviewSummary(range, lookup, hit, context) {
   if (dates) lines.push(flagDateText(dates));
   if (assignment?.holder) lines.push(`Prefix holder: ${assignment.holder} (OCN ${assignment.ocn}).`);
   if (assignment?.assignee) lines.push(`1,000-number block assignee: ${assignment.assignee} (OCN ${assignment.assignee_ocn}).`);
-  if (peer) lines.push(`Follow-up lead: review ${prefixOf(peer.related_block)}. The live Cypher traversal found a flagged range sharing prefix-holder OCN ${assignment.ocn}.`);
+  if (peer) lines.push(
+    `Follow-up lead: review ${prefixOf(peer.related_block)}. The live Cypher traversal found a flagged range sharing prefix-holder OCN ${assignment.ocn}.`,
+    `Replay this shared-holder connection in Relate: ${replayUrl(range, peer.related_block, assignment.ocn)}`,
+  );
   if (blockInfo && !peer) lines.push("No related range was verified in this browser result.");
   lines.push(
     $("#lookup-caution").content.textContent.trim(),
@@ -752,6 +827,7 @@ function renderReviewDecision(output, range, lookup, hit, context) {
       ${blockInfo ? '<a data-review-full href="https://github.com/ikooq/dropnet#run-locally">Inspect this range in the full app</a>' : ""}
       <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">Report the call to the FTC</a>
       <button type="button" data-copy-review>Copy review summary</button>
+      <a data-review-replay hidden>Open range-only replay</a>
     </div>
     <p data-copy-status class="quiet" role="status"></p>
     <div class="review-summary" hidden>
@@ -855,6 +931,7 @@ async function check(raw, example = false, focusResult = false) {
   if (!example) {
     $("#num-in").value = dash(n);
     history.replaceState(null, "", resultFragment(n));
+    if (!$("#replay-review").hidden) renderReplay(false);
     status.textContent = "Loading the complaint lookup…";
     output.textContent = status.textContent;
   }
@@ -905,6 +982,7 @@ async function check(raw, example = false, focusResult = false) {
 $("#num-form").addEventListener("submit", (e) => { e.preventDefault(); check($("#num-in").value); });
 $("#try-example").addEventListener("click", () => check("7719990716", false, true));
 addEventListener("hashchange", () => {
+  renderReplay();
   const shared = sharedNumber();
   if (shared) check(shared);
 });
@@ -1016,6 +1094,10 @@ function boot() {
   connectGraph();
   renderCarriers();
   renderPrereg();
+  if (location.hash.startsWith("#review=")) {
+    renderReplay();
+    return;
+  }
   const shared = sharedNumber() || legacyNumber;
   if (shared) check(shared);
   else if (!["#early", "#prereg"].includes(location.hash)) check("8667716581", true);

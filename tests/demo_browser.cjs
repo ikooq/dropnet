@@ -1,5 +1,6 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
 // Cold public-demo route and count audit: node tests/demo_browser.cjs walkthrough <url> chromium
+// Verify a recipient's range-only link: node tests/demo_browser.cjs replay <url> chromium
 // DROPNET_LIMIT_NETWORK=1 adds 300 ms latency and a shared 625000 decoded bytes/s response-delivery cap.
 // DROPNET_COLD_RUNS repeats the selected mode in fresh contexts (default: 1).
 // DROPNET_EXPECT_EXPLICIT_COUNTS=0 audits the old public labels before this fix is deployed.
@@ -217,6 +218,9 @@ async function checkWalkthrough(page, steps, timings) {
   assert.match(summary, /FRACTEL, LLC \(OCN 965H\)/);
   assert.match(summary, /ONVOY, LLC \(OCN 850D\)/);
   assert.match(summary, /live Cypher traversal found a flagged range sharing prefix-holder OCN 965H/);
+  assert.match(summary, /\/#review=771999\.689999\.965H/);
+  const replayLink = await page.getByRole("link", { name: "Open range-only replay" }).getAttribute("href");
+  assert(summary.includes(replayLink));
   assert.match(summary, /689-999/);
   assert.match(summary, /caller ID can be spoofed/i);
   assert.match(summary, /docs\/EVIDENCE\.md/);
@@ -246,6 +250,61 @@ async function checkWalkthrough(page, steps, timings) {
     await page.screenshot({ path: require("node:path").join(process.env.DROPNET_REVIEW_SCREENSHOTS,
       `counts-${page.viewportSize().width}-${process.env.DROPNET_LIMIT_NETWORK === "1" ? "limited" : "normal"}.png`), scale: "css" });
   }
+}
+
+async function checkReplay(page, steps) {
+  const replay = page.locator("#replay-review");
+  const status = replay.getByRole("status");
+  const requestLocations = [];
+  page.on("request", (request) => requestLocations.push(request.url(), request.headers().referer ?? ""));
+  const link = new URL(url);
+  link.hash = "review=771999.689999.965H";
+  await page.goto(link.href, { waitUntil: "domcontentloaded", timeout });
+  await status.getByText(/Verified in Relate.*FRACTEL, LLC.*965H/).waitFor();
+  assert.equal(await page.locator("#num-in").inputValue(), "");
+  assert.equal(await page.locator("#num-out").innerText(), "");
+  assert.match(await replay.innerText(), /caller ID can be spoofed/i);
+  assert(requestLocations.every((location) => !/#review|771999|689999/.test(location)));
+  steps.push("verified the range-only link in a new browser context");
+
+  const related = replay.getByRole("button", { name: "Open range 689-999 in graph" });
+  await tabTo(page, related);
+  await page.keyboard.press("Enter");
+  await graphHeading(page, "689-999").waitFor();
+  await page.getByRole("button", { name: "Back to range verification" }).click();
+  assert(await related.evaluate((button) => document.activeElement === button));
+  await replay.getByRole("button", { name: "Inspect the replay in Cypher" }).click();
+  await page.locator("#q-out tr").filter({ hasText: "FRACTEL, LLC" }).filter({ hasText: "689999" }).waitFor();
+  assert.match(await page.locator("#q-meta").innerText(), /^1 rows? in /);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  steps.push("keyboard graph hop and editable query returned the exact connection");
+
+  for (const [fragment, expected] of [
+    ["review=771999.689999.839J", /did not verify/],
+    ["review=771999.650215.965H", /did not verify/],
+    ["review=771999.771999.965H", /invalid/],
+  ]) {
+    await page.evaluate((hash) => { location.hash = hash; }, fragment);
+    await status.getByText(expected).waitFor();
+    assert(await related.isHidden());
+  }
+  steps.push("rejected a wrong OCN, a different holder and a self-link");
+
+  const cases = require("node:fs").readFileSync(require("node:path").join(__dirname, "../docs/study/replay/cases.csv"), "utf8");
+  for (const record of cases.trim().split(/\r?\n/).slice(1)) {
+    const [id, start, related, ocn] = record.split(",");
+    await page.evaluate((hash) => { location.hash = hash; }, `review=${start}.${related}.${ocn}`);
+    const path = `${start.slice(0, 3)}-${start.slice(3)} → holder OCN ${ocn} ← ${related.slice(0, 3)}-${related.slice(3)}.`;
+    await replay.getByText(path, { exact: true }).waitFor();
+    const verified = ["A1", "A3", "B2", "B4"].includes(id);
+    await status.getByText(verified ? /Verified in Relate/ : /did not verify/).waitFor();
+  }
+  steps.push("all eight study cases matched the fixed answer key");
+
+  await enterNumber(page, "771-999-0716");
+  await page.locator("#num-status").getByText(/771-999-0716.*3 FTC reports/).waitFor();
+  assert(await replay.isHidden());
+  steps.push("returned to ordinary number lookup");
 }
 
 async function checkStudy(page, steps) {
@@ -518,6 +577,8 @@ async function run(browser, engine, profile, injected) {
     if (process.env.DROPNET_LIMIT_NETWORK === "1") await limitNetwork(context);
     if (mode === "walkthrough") {
       await checkWalkthrough(page, steps, timings);
+    } else if (mode === "replay") {
+      await checkReplay(page, steps);
     } else if (mode === "recovery") {
       await checkRecovery(page, context, steps);
     } else {
@@ -553,13 +614,14 @@ async function run(browser, engine, profile, injected) {
     await context.close();
   }
   return { engine, version: browser.version(), profile, steps, console, pageErrors,
+    ...(mode === "replay" ? { requestFailures } : {}),
     ...(mode === "walkthrough" ? { timings, requestFailures, network: process.env.DROPNET_LIMIT_NETWORK === "1"
       ? "300 ms latency + shared 625000 decoded bytes/s response delivery" : "normal" } : {}),
     ...(failure ? { failure } : {}) };
 }
 
 async function main() {
-  assert(["path", "review", "study", "failures", "recovery", "walkthrough"].includes(mode) && url, "Pass path|review|study|failures|recovery|walkthrough, a demo URL, and optional engine names.");
+  assert(["path", "review", "study", "failures", "recovery", "walkthrough", "replay"].includes(mode) && url, "Pass path|review|study|failures|recovery|walkthrough|replay, a demo URL, and optional engine names.");
   assert(Number.isInteger(coldRuns) && coldRuns > 0, "DROPNET_COLD_RUNS must be a positive integer.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });

@@ -20,7 +20,7 @@
   <meta name="twitter:image" content="https://ikooq.github.io/dropnet/img/demo-holder-walkthrough.png">
   <meta name="twitter:image:alt" content="The Dropnet browser demo shows FRACTEL, ONVOY, and other flagged ranges sharing the prefix holder">
   <link rel="preload" href="data/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <a class="skip-link" href="#num-in">Skip to number lookup</a>
@@ -43,6 +43,18 @@
       <p>Dropnet uses unverified FTC complaints to show patterns across number ranges, not proof about a caller.</p>
       <p class="quiet" id="num-hint">The number stays in your browser. Result links keep it after #, outside the HTTP request.</p>
       <p id="num-status" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
+      <section id="replay-review" class="review-decision" aria-labelledby="replay-title" hidden>
+        <h2 id="replay-title" tabindex="-1">Verify a shared range lead</h2>
+        <p id="replay-claim"></p>
+        <p id="replay-status" role="status"></p>
+        <p class="caution">A holder issued numbers; it is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
+        <div id="replay-actions" class="review-actions" hidden>
+          <button type="button" id="replay-start"></button>
+          <button type="button" id="replay-related"></button>
+          <button type="button" id="replay-cypher">Inspect the replay in Cypher</button>
+        </div>
+        <button type="button" id="replay-retry" hidden>Retry verification</button>
+      </section>
       <div id="num-out"></div>
     </div>
     <figure class="range">
@@ -173,6 +185,6 @@
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner.</div>
 </template>
-<script type="module" src="app.js?v=34"></script>
+<script type="module" src="app.js?v=35"></script>
 </body>
 </html>

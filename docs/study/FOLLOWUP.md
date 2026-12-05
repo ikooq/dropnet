@@ -17,3 +17,6 @@ independent reviewer score notes without seeing the condition.
 
 Report correctness and time in both conditions and record missing times and technical failures. This follow-up
 evaluates the handoff workflow. Keep participant-level records private and report aggregate results.
+
+The [recipient-side study](replay/PROTOCOL.md) is ready to run independently. It measures whether a second reviewer
+can verify both accurate and inaccurate shared-holder handoffs using the same snapshot in Dropnet and in a table.

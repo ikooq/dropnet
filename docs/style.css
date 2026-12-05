@@ -67,6 +67,8 @@ h1 { font-size: clamp(2.6rem, 6.2vw, 4.6rem); line-height: .98; font-weight: 850
 .dial input::placeholder { color: var(--muted); }
 .dial input:focus { outline: none; }
 .dial:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.example-case { padding: 7px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--raise); font-weight: 700; }
+.chips button[data-featured-range] { border-color: var(--focus); font-weight: 750; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .go { border: 0; background: var(--ink); color: var(--paper); font-weight: 750; padding: 0 26px; font-size: 1.05rem;
   border-radius: 0 1px 1px 0; }
@@ -80,6 +82,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .review-decision li + li { margin-top: .3rem; }
 .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .8rem; margin-bottom: .7rem; }
 .review-actions button:not(.go) { padding: 7px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); }
+.review-summary textarea { display: block; width: 100%; min-height: 8rem; margin: .35rem 0 .7rem; padding: 8px;
+  font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); }
 .verdict { font-size: 1.45rem; font-weight: 800; line-height: 1.2; font-variation-settings: var(--wide); margin-bottom: .5rem !important; }
 .verdict.pool { color: var(--signal); }
 .verdict.likely_spoofed { color: var(--clear); }

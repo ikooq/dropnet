@@ -30,3 +30,5 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.65.1
       - run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
       - run: node tests/demo_browser.cjs path https://ikooq.github.io/dropnet/ ${{ matrix.browser }}
+      - if: matrix.browser == 'chromium'
+        run: node tests/demo_browser.cjs walkthrough https://ikooq.github.io/dropnet/ chromium

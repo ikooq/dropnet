@@ -2,11 +2,15 @@
 
 **Tagline:** Dropnet helps analysts decide which phone ranges to review by connecting FTC complaints and NANPA carrier assignments in Relate.
 
-**[Live demo: investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Open its range and follow OCN 965H to 689-999.
+**[Live demo: investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Open 771-999, follow FRACTEL's
+OCN 965H to 689-999, then use **Run this traversal in Cypher** from the number result.
 
 **Code:** https://github.com/ikooq/dropnet
 
 ## In short
+
+**Try the graph.** [Check 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716), open its range, and follow FRACTEL's
+OCN 965H to 689-999. Return to the number result and run the live Cypher traversal to see the same relationship in the query output.
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 
@@ -54,6 +58,10 @@ Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Re
 - **Search (optional local embeddings, `pip install -e .[semantic]`):** the right complaint category in 78% of the top 10 results, against 29% for full-text alone.
 - **A real agent:** without Dropnet, Claude Code (Haiku) answered "unknown" for 37 of 40 numbers and advised blocking all 14 whose caller ID matched the consumer's area code. With Dropnet's MCP tool, its answers followed the evidence in 39 of 40. This measures agreement with our rules, not ground truth.
 - **A blinded human look:** one reviewer who reports a background in suspicious-call analysis and did not help build Dropnet rated 10 of 10 strong ranges and 1 of 10 controls worth investigating.
+- **A timed pilot:** Four participants gave 10 correct answers out of 12 with each tool. One task lacked an end time,
+  so the secondary timing comparison used three complete pairs. Median task time was 76 seconds with spreadsheets
+  and 85 seconds with Dropnet. Some session procedures could not be verified. The pilot did not establish a speed
+  or accuracy advantage. [Pilot methods and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#analyst-pilot)
 
 The price: the geographic rules cover about 28.7 million possible numbers. Dropnet ranks ranges for a person to decide; it never blocks anything.
 
@@ -71,7 +79,7 @@ The price: the geographic rules cover about 28.7 million possible numbers. Dropn
 
 ## Limitations
 
-Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. A 30-minute timed test with 3 to 5 non-specialists, a plain complaint list against Dropnet, is prepared with its hypotheses fixed in advance ([protocol](https://github.com/ikooq/dropnet/blob/main/docs/study/PROTOCOL.md)); its result will be added whatever it shows. Still open, and next: the holder signal is small once matched (1.22×) and rests on one month of data; the benefit to analysts and the effect on legitimate callers were not measured.
+Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. The timed pilot was small and its results were inconclusive. The matched holder signal (1.22×) rests on one month of data. Effects on legitimate callers remain unknown.
 
 ## Built with
 

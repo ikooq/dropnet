@@ -33,9 +33,10 @@ The improvement over number-only rules comes from **including ranges**, not from
 ## Try the demo in 60 seconds
 
 1. **[Check the example number 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716)** to see reports and the surrounding six-digit range.
-2. **Open its range in the graph.** Follow the NANPA-listed holder and explore other flagged ranges linked through the same holder. The browser demo uses a smaller sample graph than the full local dataset.
-3. **[Compare review queues](https://ikooq.github.io/dropnet/triage/)** to see where adding holder context helped or hurt at the same review budget.
-4. **[Inspect the evidence](docs/EVIDENCE.md)** or reproduce the evaluation locally; results include counterexamples and limitations.
+2. **Open range 771-999 in graph.** Follow FRACTEL's OCN `965H` to the related range `689-999`.
+3. **Run the traversal in Cypher.** Return to the number result, expand **The Cypher behind this**, and select **Run this traversal in Cypher**. Look for `689999` in the result.
+
+[Compare review queues](https://ikooq.github.io/dropnet/triage/) · [Inspect the evidence](docs/EVIDENCE.md)
 
 ![Short walkthrough of Dropnet's browser demo](docs/img/demo.gif)
 
@@ -100,11 +101,14 @@ Bolt. [How it uses Relate](#how-it-uses-relate)
 GIL, so the server waits during that first load. The page itself appears at once, later requests are fast, and the
 browser demo, on a smaller graph, loads in about 2 seconds.
 
-**What is still open?** Three things, named as next steps rather than results. The holder signal is small once
-matched on earlier complaints and area code, 1.22× (1.14–1.31) after matching, and rests on one month of data. Whether
-Dropnet helps analysts decide better was not measured; one blinded reviewer rated 30 ranges, and a small timed test with
-non-specialists is set up in advance in [docs/study](docs/study/PROTOCOL.md), its result to be added whatever it shows.
-And the effect on legitimate callers is unknown, because the FTC data hold none. [Evidence index](docs/EVIDENCE.md)
+**What did the analyst pilot find?** Four participants answered **10 of 12** tasks correctly with each tool. In a
+secondary comparison using the three participants with complete timing, the medians were **76 s with spreadsheets**
+and **85 s with Dropnet**. One task end time was missing, and some aspects of session conduct could not be verified.
+The pilot did not establish a speed or accuracy advantage. [Pilot methods and limits](docs/EVIDENCE.md#analyst-pilot)
+
+**What is still open?** The holder signal is 1.22× (1.14–1.31) after matching on earlier complaints and area code, and
+rests on one month of data. The effect on legitimate callers is unknown because the FTC data hold none.
+[Evidence index](docs/EVIDENCE.md)
 
 **How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
 check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.

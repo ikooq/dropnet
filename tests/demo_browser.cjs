@@ -1,4 +1,7 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
+// Cold public-demo route and count audit: node tests/demo_browser.cjs walkthrough <url> chromium
+// DROPNET_LIMIT_NETWORK=1 adds 300 ms latency and a shared 625000 decoded bytes/s response-delivery cap.
+// DROPNET_EXPECT_EXPLICIT_COUNTS=0 audits the old public labels before this fix is deployed.
 // Check review facts against the demo snapshot: node tests/demo_browser.cjs review <url> chromium
 // Check the six questions without participants: node tests/demo_browser.cjs study <url> chromium
 // Run failure cases against the local docs server: node tests/demo_browser.cjs failures <url> chromium
@@ -128,7 +131,7 @@ async function checkReview(page, context, steps) {
     assert.doesNotMatch(await panel.innerText(), /Flagged on|first reported after/);
     const timing = await page.locator("#lookup-flag-date").innerText();
     const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(range.flag_day));
-    assert.equal(timing, `Flagged on ${date}; ${range.numbers_first_seen_after_flag} of ${range.all_numbers} numbers were first reported after that day.`);
+    assert.equal(timing, `Flagged on ${date}; ${range.numbers_first_seen_after_flag} of ${range.all_numbers} numbers were first reported after that day. Counts all reported numbers, including area-code matches.`);
     steps.push(prefix);
   }
   if (process.env.DROPNET_REVIEW_SCREENSHOTS) {
@@ -160,6 +163,67 @@ const viewerScript = /\/vendor\/cytoscape-3\.30\.2\/cytoscape\.min\.js(?:\?|$)/;
 const workerScript = /\/graph-worker\.js(?:\?|$)/;
 const browserGraph = /\/data\/graph-browser\.json(?:\?|$)/;
 const fullGraph = /\/data\/graph\.json(?:\?|$)/;
+
+// Cold contexts, including worker requests, share this response-delivery bottleneck.
+// Delays use decoded body bytes, so this is a conservative simulation, not a wire-speed benchmark.
+async function limitNetwork(context) {
+  let available = 0;
+  await context.route("**/*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.body();
+    available = Math.max(available, Date.now() + 300) + body.length / 625_000 * 1000;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, available - Date.now())));
+    await route.fulfill({ response, body });
+  });
+}
+
+async function checkWalkthrough(page, steps, timings) {
+  const started = Date.now();
+  const mark = (step) => { steps.push(step); timings.push({ step, elapsedMs: Date.now() - started }); };
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  mark("document");
+  await checkNumber(page);
+  await checkHolders(page);
+  mark("771-999-0716: FRACTEL 965H and ONVOY 850D");
+  await openRange(page).click();
+  await graphHeading(page, "771-999").waitFor();
+  await page.locator("#ftc-graph canvas").first().waitFor();
+  mark("771-999 graph");
+  await relatedRange(page).click();
+  await graphHeading(page, "689-999").waitFor();
+  mark("689-999 graph");
+  await page.getByRole("button", { name: "Back to checked range" }).click();
+  await graphHeading(page, "771-999").waitFor();
+  await page.getByRole("button", { name: "Back to number result" }).click();
+  assert(await openRange(page).evaluate((node) => node === document.activeElement));
+  mark("back to number result");
+  await checkHolderTraversal(page);
+  mark("Cypher returned 689999 with FRACTEL and ONVOY");
+  await enterNumber(page, "563-777-3676");
+  await page.locator("#grid-cap b").getByText("563-777-xxxx", { exact: true }).waitFor();
+  assert.match(await page.locator("#grid-cap").innerText(), /68 of its 10,000 numbers were\s+reported/);
+  await page.locator("#lookup-flag-date").getByText(/60 of 68 numbers were first reported after that day/).waitFor();
+  await page.locator("#review-decision").getByText(/66 distinct numbers had complaints where the caller and consumer area codes differ/).waitFor();
+  mark("563-777 lookup: 68 total, 66 used for flagging");
+  const input = page.getByLabel("Find a six-digit range");
+  await input.fill("563-777");
+  await input.press("Enter");
+  await graphHeading(page, "563-777").waitFor();
+  const head = page.locator("#head");
+  const expected = process.env.DROPNET_EXPECT_EXPLICIT_COUNTS !== "0"
+    ? "66 distinct numbers used for flagging (caller area code differs)" : "66 numbers";
+  await head.getByText(expected, { exact: true }).waitFor();
+  await head.locator(".range-flag-date").getByText(/60 of 68 numbers were first reported after that day/).waitFor();
+  if (process.env.DROPNET_EXPECT_EXPLICIT_COUNTS !== "0") {
+    await head.locator(".range-flag-date").getByText(/Counts all reported numbers, including area-code matches/).waitFor();
+  }
+  mark("563-777: 66 flagging numbers; 60 of 68 first reported after flagging");
+  if (process.env.DROPNET_REVIEW_SCREENSHOTS) {
+    await head.evaluate((node) => node.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: require("node:path").join(process.env.DROPNET_REVIEW_SCREENSHOTS,
+      `counts-${page.viewportSize().width}-${process.env.DROPNET_LIMIT_NETWORK === "1" ? "limited" : "normal"}.png`), scale: "css" });
+  }
+}
 
 async function checkStudy(page, steps) {
   const key = require("../docs/study/key.json");
@@ -395,12 +459,13 @@ async function run(browser, engine, profile, injected) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
-  const steps = [], console = [], pageErrors = [], requests = [];
+  const steps = [], console = [], pageErrors = [], requests = [], timings = [], requestFailures = [];
   page.on("console", (message) => {
     if (["error", "warning"].includes(message.type())) console.push(message.text());
   });
   page.on("pageerror", (error) => pageErrors.push(error.message));
   context.on("request", (request) => requests.push(request.url()));
+  context.on("requestfailed", (request) => requestFailures.push({ url: request.url(), error: request.failure()?.errorText }));
   let failure;
   let releaseWorker;
   let initialMainTop;
@@ -410,7 +475,10 @@ async function run(browser, engine, profile, injected) {
     const foreign = (requestURL) => /^https?:$/.test(requestURL.protocol) && requestURL.origin !== origin;
     if (sameOriginOnly) await context.route(foreign, (route) => route.abort());
     await injected?.prepare(context, page);
-    if (mode === "recovery") {
+    if (process.env.DROPNET_LIMIT_NETWORK === "1") await limitNetwork(context);
+    if (mode === "walkthrough") {
+      await checkWalkthrough(page, steps, timings);
+    } else if (mode === "recovery") {
       await checkRecovery(page, context, steps);
     } else {
       if (sameOriginOnly && !injected) {
@@ -433,6 +501,7 @@ async function run(browser, engine, profile, injected) {
     }
     assert.deepEqual(pageErrors, []);
     if (!injected) assert.deepEqual(console, []);
+    if (mode === "walkthrough") assert.deepEqual(requestFailures, []);
     if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
     if (sameOriginOnly) assert.deepEqual(requests.filter((request) => foreign(new URL(request))), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
@@ -443,11 +512,14 @@ async function run(browser, engine, profile, injected) {
     releaseWorker?.();
     await context.close();
   }
-  return { engine, version: browser.version(), profile, steps, console, pageErrors, ...(failure ? { failure } : {}) };
+  return { engine, version: browser.version(), profile, steps, console, pageErrors,
+    ...(mode === "walkthrough" ? { timings, requestFailures, network: process.env.DROPNET_LIMIT_NETWORK === "1"
+      ? "300 ms latency + shared 625000 decoded bytes/s response delivery" : "normal" } : {}),
+    ...(failure ? { failure } : {}) };
 }
 
 async function main() {
-  assert(["path", "review", "study", "failures", "recovery"].includes(mode) && url, "Pass path|review|study|failures|recovery, a demo URL, and optional engine names.");
+  assert(["path", "review", "study", "failures", "recovery", "walkthrough"].includes(mode) && url, "Pass path|review|study|failures|recovery|walkthrough, a demo URL, and optional engine names.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {

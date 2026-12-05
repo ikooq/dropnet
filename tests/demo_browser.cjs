@@ -276,6 +276,7 @@ async function checkReplay(page, steps) {
   await replay.getByRole("button", { name: "Inspect the replay in Cypher" }).click();
   await page.locator("#q-out tr").filter({ hasText: "FRACTEL, LLC" }).filter({ hasText: "689999" }).waitFor();
   assert.match(await page.locator("#q-meta").innerText(), /^1 rows? in /);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   steps.push("keyboard graph hop and editable query returned the exact connection");
 
   for (const [fragment, expected] of [

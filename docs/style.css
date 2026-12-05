@@ -184,6 +184,7 @@ textarea { width: 100%; font: .9rem/1.5 var(--code); color: var(--ink); backgrou
   border-radius: 3px; padding: 12px; resize: vertical; }
 .row { display: flex; gap: 14px; align-items: center; margin-top: 10px; flex-wrap: wrap; font-size: .88rem; }
 #q-out { margin-top: 14px; overflow-x: auto; }
+#q-params { overflow-wrap: anywhere; }
 table.grid { border-collapse: collapse; width: 100%; font-size: .88rem; }
 .grid th, .grid td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); }
 .grid th { color: var(--muted); font-weight: 600; }

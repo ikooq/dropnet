@@ -420,7 +420,7 @@ async function renderLookupNumbering(target, block, subblock) {
 }
 
 function flagDateText(evidence) {
-  return `Flagged on ${day(evidence.flag_day)}; ${fmt(evidence.numbers_first_seen_after_flag)} of ${fmt(evidence.all_numbers)} numbers were first reported after that day.`;
+  return `Flagged on ${day(evidence.flag_day)}; ${fmt(evidence.numbers_first_seen_after_flag)} of ${fmt(evidence.all_numbers)} numbers were first reported after that day. Counts all reported numbers, including area-code matches.`;
 }
 
 function renderLookupFlagDate() {
@@ -465,7 +465,7 @@ async function renderNetworkAndWhatIf() {
 async function renderList() {
   const pools = await q("MATCH (c:Pool) RETURN c.id AS id, c.numbers AS numbers, c.reports AS reports, c.all_reports AS all_reports, c.states AS states, c.toll_free AS tf ORDER BY reports DESC LIMIT 40");
   $("#list").innerHTML = pools.map((c) => `<li><button class="camp-card" data-id="${esc(c.id)}"><div class="id">${esc(rangeOf(c.id.replace("POOL-", "")))}</div>
-    <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} numbers, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
+    <div class="meta">${rangeReports(c.all_reports, c.reports)} · ${c.numbers} distinct numbers used for flagging, ${c.states} states${c.tf ? ", toll-free" : ""}</div></button></li>`).join("");
   $("#list").querySelectorAll(".camp-card").forEach((b) => b.addEventListener("click", () => openPool(b.dataset.id)));
   if (pools.length && !latestGraphRequest) openPool(pools[0].id);
 }
@@ -512,7 +512,7 @@ async function openPool(id, focus = false) {
   status.textContent = "Loading the graph drawing…";
   updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
-  $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} numbers</span>
+  $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} distinct numbers used for flagging</span>
     <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>
     ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
   const assignment = matches[0]?.ocn ? matches[0] : null;

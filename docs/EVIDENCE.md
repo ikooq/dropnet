@@ -12,7 +12,7 @@ repository root after `pip install -e .`.
 | Same, on call dates after the split: 3.5% → 12.7% | `data/ftc/time_audit.json` | `python -m dropnet.ftc.time_audit` |
 | Fresh data after the snapshot: 3.6% → 13.2% (3.3% → 11.8% by call date) | `docs/evaluation/fresh-ftc-2026-11-18.json`, [report](evaluation/fresh-ftc-2026-11-18.md) | `python scripts/evaluate_fresh_ftc.py --train-dir data/ftc/raw --test-dir data/ftc/fresh-2026-11-18` |
 | Early warning: 2.6% vs 11.9% replayed day by day; 4,713 ranges, median 14 days; 23,726 numbers seen first in a flagged range | `data/ftc/eval.json` (`early_warning`) | `python -m dropnet ftc-early-warning` |
-| Pre-registered forward test: lists frozen 2026-11-23, checked on files published after 2026-11-19, scored on 2026-12-08 ([runbook](prediction/RUNBOOK.md)) | `docs/prediction/` (`manifest.json`, hashes) | `python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze` |
+| Pre-registered forward test: lists frozen 2026-11-23; FTC files dated after 2026-11-19 through the 2026-12-08 cutoff ([runbook](prediction/RUNBOOK.md)) | `docs/prediction/` (`manifest.json`, hashes) | `python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze` |
 | 27 of 27 start days, lift ≥ 2.6×; bootstrap intervals; threshold sweep; ablations | `data/ftc/eval.json` (`robustness`) | `python -m dropnet ftc-robustness` |
 | Random-range control: 20.3% vs 4.4% | `data/ftc/eval.json` (`controls`) | `evaluate.controls(conn, "2026-11-02")` in `dropnet/ftc/evaluate.py` |
 | FCC cross-check: 49 of 50 largest ranges vs 9% random; against unflagged ranges with the same complaint and number counts in the same area code, 1.54× as often (1.43–1.67; 4,110 of 6,091 flagged ranges have such a twin) | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
@@ -155,6 +155,25 @@ To reproduce with the checked-in graph:
 ```bash
 python -m scripts.review_queue --check docs/triage/results.json
 ```
+
+## Analyst pilot
+
+Four participants attempted six tasks each, using both the FTC and NANPA spreadsheets and the Dropnet demo.
+Answers were marked against the fixed key. [Study protocol](study/PROTOCOL.md)
+
+| Measure | Spreadsheets | Dropnet |
+|---|---:|---:|
+| Correct answers, all four participants | 10 of 12 | 10 of 12 |
+| Median seconds per task, three participants with complete timing | 76 | 85 |
+
+The difference in accuracy was 0 percentage points (95% participant bootstrap interval from −25 to +25).
+One task lacked an end time. The timing result is a secondary comparison on three complete pairs. The ratio of
+Dropnet to spreadsheet median time was 1.12 (95% interval 0.75–1.77). On those same three pairs, accuracy was
+8 of 9 for spreadsheets and 7 of 9 for Dropnet.
+
+The status of spreadsheet access during the task with missing timing could not be established. Some warm-up
+sequencing and independent completion could not be verified. With those limitations and the small sample, the pilot
+did not establish an advantage in either speed or accuracy. The raw records are held privately.
 
 ## Numbering data and queries
 

@@ -211,7 +211,7 @@ async function checkWalkthrough(page, steps, timings) {
   await graphHeading(page, "563-777").waitFor();
   const head = page.locator("#head");
   const expected = process.env.DROPNET_EXPECT_EXPLICIT_COUNTS !== "0"
-    ? "66 distinct numbers used for flagging (caller area code differs)" : "66 numbers";
+    ? "66 distinct numbers used for flagging" : "66 numbers";
   await head.getByText(expected, { exact: true }).waitFor();
   await head.locator(".range-flag-date").getByText(/60 of 68 numbers were first reported after that day/).waitFor();
   if (process.env.DROPNET_EXPECT_EXPLICIT_COUNTS !== "0") {

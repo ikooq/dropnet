@@ -12,6 +12,8 @@ license = "MIT"
 dependencies = [
   "relate-db==1.2.0",
   "fastapi>=0.110",
+  # FastAPI's native telemetry still passes positional arguments to OpenTelemetry's get_logger.
+  "opentelemetry-api<1.46",
   "uvicorn>=0.29",
   "mcp>=2.3,<3",
 ]

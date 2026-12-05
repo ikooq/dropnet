@@ -11,6 +11,7 @@ OCN 965H to 689-999, then use **Run this traversal in Cypher** from the number r
 
 **Try the graph.** [Check 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716), open its range, and follow FRACTEL's
 OCN 965H to 689-999. Return to the number result and run the live Cypher traversal to see the same relationship in the query output.
+Use **Copy review summary** to hand off the range evidence, live relationship, source links and caller ID caveat.
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 

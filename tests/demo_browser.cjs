@@ -1,6 +1,7 @@
 // Run with Playwright installed: node tests/demo_browser.cjs path <url> firefox,webkit
 // Cold public-demo route and count audit: node tests/demo_browser.cjs walkthrough <url> chromium
 // DROPNET_LIMIT_NETWORK=1 adds 300 ms latency and a shared 625000 decoded bytes/s response-delivery cap.
+// DROPNET_COLD_RUNS repeats the selected mode in fresh contexts (default: 1).
 // DROPNET_EXPECT_EXPLICIT_COUNTS=0 audits the old public labels before this fix is deployed.
 // Check review facts against the demo snapshot: node tests/demo_browser.cjs review <url> chromium
 // Check the six questions without participants: node tests/demo_browser.cjs study <url> chromium
@@ -12,6 +13,7 @@ const playwright = require("playwright");
 const [mode, url, engines = "chromium"] = process.argv.slice(2);
 const executablePath = process.env.DROPNET_BROWSER_EXECUTABLE;
 const sameOriginOnly = process.env.DROPNET_SAME_ORIGIN === "1";
+const coldRuns = Number(process.env.DROPNET_COLD_RUNS ?? 1);
 const timeout = 25_000;
 const fullPath = ["lookup", "holders", "range", "hop", "back", "holder traversal", "carriers", "early", "forward test", "Cypher"];
 
@@ -145,7 +147,7 @@ async function checkReview(page, context, steps) {
   const other = panel.getByRole("button", { name: "Look at the holder’s other ranges" });
   assert(await other.evaluate((node) => node === document.activeElement));
   await page.keyboard.press("Enter");
-  assert(await page.locator("#lookup-numbering [data-related-ranges] button").first().evaluate((node) => node === document.activeElement));
+  assert(await page.locator("#lookup-numbering [data-featured-range]").evaluate((node) => node === document.activeElement));
   await tabTo(page, open);
   await page.keyboard.press("Enter");
   await graphHeading(page, "771-999").waitFor();
@@ -182,14 +184,22 @@ async function checkWalkthrough(page, steps, timings) {
   const mark = (step) => { steps.push(step); timings.push({ step, elapsedMs: Date.now() - started }); };
   await page.goto(url, { waitUntil: "domcontentloaded" });
   mark("document");
-  await checkNumber(page);
+  const example = page.getByRole("button", { name: "Investigate example 771-999-0716" });
+  assert(await example.evaluate((node) => node.getBoundingClientRect().bottom <= innerHeight));
+  await tabTo(page, example);
+  await page.keyboard.press("Enter");
+  await page.locator("#num-status").getByText(/771-999-0716.*3 FTC reports/).waitFor();
+  assert(await page.locator("#num-out .verdict").evaluate((node) => node === document.activeElement));
   await checkHolders(page);
+  await page.locator("#lookup-numbering [data-holder-path]").getByText(/771-999 → holder OCN 965H ← 689-999/).waitFor();
   mark("771-999-0716: FRACTEL 965H and ONVOY 850D");
-  await openRange(page).click();
+  await tabTo(page, openRange(page));
+  await page.keyboard.press("Enter");
   await graphHeading(page, "771-999").waitFor();
   await page.locator("#ftc-graph canvas").first().waitFor();
   mark("771-999 graph");
-  await relatedRange(page).click();
+  await tabTo(page, relatedRange(page));
+  await page.keyboard.press("Enter");
   await graphHeading(page, "689-999").waitFor();
   mark("689-999 graph");
   await page.getByRole("button", { name: "Back to checked range" }).click();
@@ -199,6 +209,19 @@ async function checkWalkthrough(page, steps, timings) {
   mark("back to number result");
   await checkHolderTraversal(page);
   mark("Cypher returned 689999 with FRACTEL and ONVOY");
+  await page.getByRole("button", { name: "Copy review summary" }).click();
+  await page.getByText("Review summary copied.", { exact: true }).waitFor();
+  const summary = await page.evaluate(() => window.reviewClipboard);
+  assert.match(summary, /771-999-xxxx/);
+  assert.match(summary, /53 distinct reported numbers and 77 complaints/);
+  assert.match(summary, /FRACTEL, LLC \(OCN 965H\)/);
+  assert.match(summary, /ONVOY, LLC \(OCN 850D\)/);
+  assert.match(summary, /live Cypher traversal found a flagged range sharing prefix-holder OCN 965H/);
+  assert.match(summary, /689-999/);
+  assert.match(summary, /caller ID can be spoofed/i);
+  assert.match(summary, /docs\/EVIDENCE\.md/);
+  assert.doesNotMatch(summary, /771-999-0716|7719990716/);
+  mark("copied a range-only review summary");
   await enterNumber(page, "563-777-3676");
   await page.locator("#grid-cap b").getByText("563-777-xxxx", { exact: true }).waitFor();
   assert.match(await page.locator("#grid-cap").innerText(), /68 of its 10,000 numbers were\s+reported/);
@@ -432,6 +455,15 @@ async function checkRecovery(page, context, steps) {
   await page.clock.fastForward(15_500);
   await lookupPanel.getByText("The graph could not load; the number check still works.", { exact: true }).waitFor();
   await checkAssignments(page);
+  await page.getByRole("button", { name: "Copy review summary" }).click();
+  const summaryField = page.getByRole("textbox", { name: "Review summary" });
+  await summaryField.waitFor();
+  const summary = await summaryField.inputValue();
+  assert.match(summary, /FRACTEL, LLC/);
+  assert.match(summary, /No related range was verified/);
+  assert.doesNotMatch(summary, /689-999|771-999-0716/);
+  assert(await summaryField.evaluate((node) => node === document.activeElement));
+  steps.push("readable summary while both the graph and clipboard were unavailable");
   const retry = lookupPanel.getByRole("button", { name: "Retry graph" });
   await retry.focus();
   await page.keyboard.press("Enter");
@@ -475,6 +507,14 @@ async function run(browser, engine, profile, injected) {
     const foreign = (requestURL) => /^https?:$/.test(requestURL.protocol) && requestURL.origin !== origin;
     if (sameOriginOnly) await context.route(foreign, (route) => route.abort());
     await injected?.prepare(context, page);
+    if (["walkthrough", "recovery"].includes(mode)) await context.addInitScript((allowed) => {
+      Object.defineProperty(navigator, "clipboard", { value: {
+        writeText: async (text) => {
+          if (!allowed) throw new Error("Clipboard unavailable");
+          window.reviewClipboard = text;
+        },
+      } });
+    }, mode === "walkthrough");
     if (process.env.DROPNET_LIMIT_NETWORK === "1") await limitNetwork(context);
     if (mode === "walkthrough") {
       await checkWalkthrough(page, steps, timings);
@@ -520,13 +560,17 @@ async function run(browser, engine, profile, injected) {
 
 async function main() {
   assert(["path", "review", "study", "failures", "recovery", "walkthrough"].includes(mode) && url, "Pass path|review|study|failures|recovery|walkthrough, a demo URL, and optional engine names.");
+  assert(Number.isInteger(coldRuns) && coldRuns > 0, "DROPNET_COLD_RUNS must be a positive integer.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {
       const cases = mode === "failures" ? failures : { desktop: null, mobile: null };
       for (const [profile, injected] of Object.entries(cases)) {
-        const result = await run(browser, engine, injected ? "desktop" : profile, injected);
-        process.stdout.write(JSON.stringify({ ...result, ...(injected ? { scenario: profile } : {}) }) + "\n");
+        for (let attempt = 1; attempt <= coldRuns; attempt++) {
+          const result = await run(browser, engine, injected ? "desktop" : profile, injected);
+          process.stdout.write(JSON.stringify({ ...result, ...(injected ? { scenario: profile } : {}),
+            ...(coldRuns > 1 ? { attempt } : {}) }) + "\n");
+        }
       }
     } finally {
       await browser.close();

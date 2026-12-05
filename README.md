@@ -35,6 +35,7 @@ The improvement over number-only rules comes from **including ranges**, not from
 1. **[Check the example number 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716)** to see reports and the surrounding six-digit range.
 2. **Open range 771-999 in graph.** Follow FRACTEL's OCN `965H` to the related range `689-999`.
 3. **Run the traversal in Cypher.** Return to the number result, expand **The Cypher behind this**, and select **Run this traversal in Cypher**. Look for `689999` in the result.
+4. **Copy review summary.** Keep the range evidence, verified holder relationship and source links in a handoff that omits the full phone number.
 
 [Compare review queues](https://ikooq.github.io/dropnet/triage/) · [Inspect the evidence](docs/EVIDENCE.md)
 

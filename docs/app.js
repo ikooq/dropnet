@@ -306,6 +306,12 @@ function numberingFor(block, subblock = "") {
   return q(NUMBERING_QUERY, { block, subblock });
 }
 
+function reviewPeer(block, matches) {
+  // Prefer the published walkthrough when the live traversal includes that range.
+  return (block === "771999" && matches.find((row) => row.related_block === "689999"))
+    || matches.find((row) => row.related_pool);
+}
+
 let numberingPreview;
 function loadNumberingPreview() {
   // The same file is fetched for every checked number. Related ranges still come from Cypher.
@@ -340,6 +346,12 @@ function renderNumbering(target, block, matches, subblock = "", live = true) {
   const peers = matches.filter((x) => x.related_pool);
   const related = panel.querySelector("[data-related-ranges]");
   if (row.ocn && live) {
+    const peer = reviewPeer(block, matches);
+    if (peer) {
+      const path = panel.querySelector("[data-holder-path]");
+      path.textContent = `${prefixOf(block)} → holder OCN ${row.ocn} ← ${prefixOf(peer.related_block)}. Both ranges are flagged.`;
+      path.hidden = false;
+    }
     const shown = new Set([block, ...peers.map((p) => p.related_block)]).size;
     const coverage = panel.querySelector("[data-ocn-coverage]");
     coverage.textContent =
@@ -349,7 +361,7 @@ function renderNumbering(target, block, matches, subblock = "", live = true) {
     fullList.href = `data/flagged-ranges-by-ocn.csv?v=${DATA_V}`;
     fullList.parentElement.hidden = false;
     related.innerHTML = peers.length
-      ? `<ul class="chips">${peers.map((p) => `<li><button type="button" data-pool="${esc(p.related_pool)}">${prefixOf(p.related_block)}</button></li>`).join("")}</ul>`
+      ? `<ul class="chips">${peers.map((p) => `<li><button type="button" data-pool="${esc(p.related_pool)}"${p === peer ? " data-featured-range" : ""}>${prefixOf(p.related_block)}</button></li>`).join("")}</ul>`
       : `<p class="quiet">No other flagged ranges with this OCN are included in the demo slice.</p>`;
   }
   for (const button of related.querySelectorAll("button")) {
@@ -373,7 +385,7 @@ function renderNumbering(target, block, matches, subblock = "", live = true) {
   target.replaceChildren(panel);
 }
 
-async function renderLookupNumbering(target, block, subblock) {
+async function renderLookupNumbering(target, block, subblock, review) {
   const assignment = target.querySelector("[data-lookup-assignment]");
   const status = target.querySelector("[role=status]");
   const retry = target.querySelector("button[data-graph-retry]");
@@ -384,8 +396,9 @@ async function renderLookupNumbering(target, block, subblock) {
     const holder = snapshot.holders.find((row) => row.block === block);
     const assignee = snapshot.subblocks.find((row) => row.subblock === subblock);
     if (!holder && !assignee) return;
-    renderNumbering(assignment, block, [{ holder: holder?.carrier, ocn: holder?.ocn,
-      assignee: assignee?.carrier, assignee_ocn: assignee?.ocn }], subblock, false);
+    review.assignment = { holder: holder?.carrier, ocn: holder?.ocn,
+      assignee: assignee?.carrier, assignee_ocn: assignee?.ocn };
+    renderNumbering(assignment, block, [review.assignment], subblock, false);
     reviewHolder(holder?.ocn, snapshot.flagged_totals_by_ocn);
   });
   async function traverse() {
@@ -394,8 +407,10 @@ async function renderLookupNumbering(target, block, subblock) {
       if (!target.isConnected) return;
       live = true;
       if (matches.length) {
+        review.assignment = matches[0];
+        review.peer = reviewPeer(block, matches);
         renderNumbering(assignment, block, matches, subblock);
-        addReviewContext(block, matches[0], assignment.querySelector("[data-related-ranges] button, [data-full-ocn-list][href]"));
+        addReviewContext(block, matches[0], assignment.querySelector("[data-featured-range], [data-full-ocn-list][href]"));
       }
       const restoreFocus = document.activeElement === retry;
       retry.hidden = true;
@@ -693,11 +708,38 @@ let latestLookup = 0;
 const resultFragment = (number) => `#n=${number}`;
 const sharedNumber = () => /^#n=([2-9]\d{9})$/.exec(location.hash)?.[1];
 
-function renderReviewDecision(output, lookup, hit) {
+function reviewSummary(range, lookup, hit, context) {
+  const { rows, blockInfo, first, last } = lookup;
+  const { assignment, peer } = context;
+  const dates = data?.rangeFlags[range];
+  const lines = [
+    `Dropnet manual review · ${rangeOf(range)}`,
+    `FTC complaint filings: ${first} to ${last}.`,
+    blockInfo ? "Review lead: the range met the complaint concentration threshold."
+      : "The range did not meet the complaint concentration threshold in this snapshot.",
+    `Range evidence: ${fmt(rows.length)} distinct reported numbers and ${fmt(totalReports(rows))} complaints. The checked number appears in ${fmt(hit?.reports)} complaints.`,
+  ];
+  if (blockInfo) lines.push(`${fmt(blockInfo.numbers)} distinct numbers and ${fmt(blockInfo.reports)} complaints counted toward flagging.`);
+  if (dates) lines.push(flagDateText(dates));
+  if (assignment?.holder) lines.push(`Prefix holder: ${assignment.holder} (OCN ${assignment.ocn}).`);
+  if (assignment?.assignee) lines.push(`1,000-number block assignee: ${assignment.assignee} (OCN ${assignment.assignee_ocn}).`);
+  if (peer) lines.push(`Follow-up lead: review ${prefixOf(peer.related_block)}. The live Cypher traversal found a flagged range sharing prefix-holder OCN ${assignment.ocn}.`);
+  if (blockInfo && !peer) lines.push("No related range was verified in this browser result.");
+  lines.push(
+    $("#lookup-caution").content.textContent.trim(),
+    "Complaint data and methodology: https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md",
+  );
+  if (assignment?.holder || assignment?.assignee) lines.push(
+    "Numbering sources: https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#numbering-data-and-queries",
+  );
+  return lines.join("\n");
+}
+
+function renderReviewDecision(output, range, lookup, hit, context) {
   const { rows, blockInfo } = lookup;
   const qualifying = blockInfo?.numbers ?? rows.filter(([, report]) => report.eligible).length;
   const threshold = `${fmt(qualifying)} distinct numbers had complaints where the caller and consumer area codes differ. The threshold is ${MIN_FLAG_NUMBERS}.`;
-  output.insertAdjacentHTML("beforeend", `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
+  output.querySelector("#lookup-dates").insertAdjacentHTML("beforebegin", `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
     <h2 id="review-title">${blockInfo ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
     ${blockInfo ? `<ul data-review-facts>
       <li>${threshold}</li>
@@ -709,9 +751,32 @@ function renderReviewDecision(output, lookup, hit) {
     <div class="review-actions">
       ${blockInfo ? '<a data-review-full href="https://github.com/ikooq/dropnet#run-locally">Inspect this range in the full app</a>' : ""}
       <a href="https://reportfraud.ftc.gov/" target="_blank" rel="noopener">Report the call to the FTC</a>
+      <button type="button" data-copy-review>Copy review summary</button>
+    </div>
+    <p data-copy-status class="quiet" role="status"></p>
+    <div class="review-summary" hidden>
+      <label for="review-summary-text">Review summary</label>
+      <textarea id="review-summary-text" readonly></textarea>
     </div>
   </section>`);
-  $("#review-decision").append($("#lookup-caution").content.cloneNode(true));
+  const review = $("#review-decision");
+  review.append($("#lookup-caution").content.cloneNode(true));
+  review.querySelector("[data-copy-review]").addEventListener("click", async () => {
+    const text = reviewSummary(range, lookup, hit, context);
+    const status = review.querySelector("[data-copy-status]");
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Review summary copied.";
+    } catch {
+      if (!review.isConnected) return;
+      const field = review.querySelector("textarea");
+      field.value = text;
+      field.parentElement.hidden = false;
+      field.focus();
+      field.select();
+      status.textContent = "Review summary selected. Copy it using your browser.";
+    }
+  });
 }
 
 function addReviewContext(range, assignment, peer) {
@@ -752,7 +817,7 @@ function renderDateQuality(target, issue) {
   target.innerHTML = html;
 }
 
-function enrichLookup(n, L, hit) {
+function enrichLookup(n, L, hit, review) {
   const range = n.slice(0, 6), subblock = n.slice(0, 7);
   const dates = $("#lookup-dates"), prereg = $("#lookup-prereg"), numbering = $("#lookup-numbering");
   if (hit) loadDateQuality(L.first, L.last).then((issues) => {
@@ -763,7 +828,7 @@ function enrichLookup(n, L, hit) {
   loadPredRanges().then((frozen) => {
     if (prereg.isConnected && frozen.has(range)) prereg.innerHTML = '<p class="quiet">This range is on the list Dropnet froze on Nov 23 for its <a href="#prereg">pre-registered test</a>.</p>';
   }).catch(() => { /* The frozen list is optional here. */ });
-  if (L.blockInfo) renderLookupNumbering(numbering, range, subblock);
+  if (L.blockInfo) renderLookupNumbering(numbering, range, subblock, review);
   if (!hit && L.blockInfo) {
     const context = $("#lookup-flagging-context");
     const showContext = () => {
@@ -774,7 +839,7 @@ function enrichLookup(n, L, hit) {
   }
 }
 
-async function check(raw, example = false) {
+async function check(raw, example = false, focusResult = false) {
   const request = ++latestLookup;
   const n = String(raw).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   const status = $("#num-status"), output = $("#num-out");
@@ -821,7 +886,7 @@ async function check(raw, example = false) {
     title = "No reports for this number in the loaded window";
     explanation = `Between ${esc(L.span)}. ${rows.length ? `${fmt(rows.length)} other number${rows.length === 1 ? "" : "s"} in this range ${rows.length === 1 ? "was" : "were"} reported, but the range does not meet the flagging threshold. ` : "No numbers in this range were reported in the loaded window. "}That doesn't prove the call was safe.`;
   }
-  output.innerHTML = `<p class="verdict ${cls}">${title}</p><p>${explanation}</p>
+  output.innerHTML = `<p class="verdict ${cls}" tabindex="-1">${title}</p><p>${explanation}</p>
     ${rows.length ? `<p><b>${prefixOf(range)} range</b>: ${rangeReports(totalReports(rows), block?.reports)}.</p>` : ""}
     ${block && !/^(800|833|844|855|866|877|888)/.test(range) ? `<p id="lookup-flag-date" data-block="${range}" hidden></p>` : ""}
     <div id="lookup-numbering">${block ? `<div data-lookup-assignment></div>
@@ -830,12 +895,15 @@ async function check(raw, example = false) {
     <div id="lookup-dates">${hit ? '<p class="quiet">Checking reported dates…</p>' : ""}</div>
     <div id="lookup-prereg"></div>
     <p class="links"><a href="${resultFragment(n)}">Link to this result</a></p>`;
-  renderReviewDecision(output, L, hit);
+  const review = {};
+  renderReviewDecision(output, range, L, hit, review);
   renderLookupFlagDate();
   status.textContent = `${dash(n)}. ${title}.${hit ? ` ${fmt(hit.reports)} FTC report${hit.reports === 1 ? "" : "s"}.` : ""}`;
-  enrichLookup(n, L, hit);
+  enrichLookup(n, L, hit, review);
+  if (focusResult) output.querySelector(".verdict").focus();
 }
 $("#num-form").addEventListener("submit", (e) => { e.preventDefault(); check($("#num-in").value); });
+$("#try-example").addEventListener("click", () => check("7719990716", false, true));
 addEventListener("hashchange", () => {
   const shared = sharedNumber();
   if (shared) check(shared);
@@ -944,6 +1012,7 @@ function boot() {
     url.searchParams.delete("n");
     history.replaceState(null, "", url);
   }
+  loadNumberingPreview();
   connectGraph();
   renderCarriers();
   renderPrereg();

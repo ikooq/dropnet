@@ -16,6 +16,15 @@
 **Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
 14.5%, so the gain is from watching ranges, not from our ranking). The value is the graph around each range and the evidence supporting manual review.
 
+## Contributing
+
+We welcome work on Python, tests, documentation, the browser demo, accessibility, and reproducibility.
+[Try the live demo](https://ikooq.github.io/dropnet/), browse [open issues](https://github.com/ikooq/dropnet/issues), or filter for
+[good first issues](https://github.com/ikooq/dropnet/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and
+[help wanted](https://github.com/ikooq/dropnet/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+The [contributor guide](CONTRIBUTING.md) covers setup, and its [pull request section](CONTRIBUTING.md#send-a-pull-request)
+walks through submitting a change.
+
 ## Why investigate ranges?
 
 Most reported caller IDs appear only once. Looking at the first six digits can reveal clusters that an exact-number list misses. Dropnet then connects those ranges to **NANPA-listed holders**, assignments, complaint evidence and nearby graph relationships.

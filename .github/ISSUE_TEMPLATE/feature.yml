@@ -1,0 +1,34 @@
+name: Feature request
+description: Propose an improvement to a DropNet workflow.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Leave out credentials, full phone numbers, personal records, and private study data. Follow the [security policy](https://github.com/ikooq/dropnet/blob/main/SECURITY.md) for suspected vulnerabilities.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who encounters this problem and what are they trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the smallest change that would help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include existing workarounds or other ways to solve the problem.
+  - type: textarea
+    id: impact
+    attributes:
+      label: Expected impact
+      description: Explain how to tell whether the change helps and note any effect on data interpretation, privacy, or accessibility.
+    validations:
+      required: true

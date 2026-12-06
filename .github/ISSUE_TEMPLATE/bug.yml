@@ -1,0 +1,52 @@
+name: Bug report
+description: Report a reproducible problem in DropNet.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Redact credentials, full phone numbers, personal records, and private study data from logs and screenshots. Use a documented demo example where possible. Follow the [security policy](https://github.com/ikooq/dropnet/blob/main/SECURITY.md) for suspected vulnerabilities.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Which part of DropNet is affected, and what were you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest sequence of commands or actions that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the commit or release and, as applicable, your OS, Python version, browser version, and whether you used the public demo or the local app.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Include a short, redacted excerpt if available.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Attach redacted screenshots if they help explain the problem.

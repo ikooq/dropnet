@@ -139,7 +139,9 @@ to build the two queues. The outcome is crossing the five-number threshold by th
 At 500 candidates per week the queues caught 1,004 and 1,019 later flags respectively across 2,000 review places.
 The four weekly changes were 0, +14, +2 and −1. At 100 candidates per week the totals were 218 and 220. At 1,000
 they were both 1,866. The public replay shows how many candidates enter or leave each queue and how many of
-each group were later flagged. [Open the review budget replay](https://ikooq.github.io/dropnet/triage/)
+each group were later flagged. It includes one example from each side, preferring a range flagged later and then
+choosing the highest rank in the queue where it qualified. The examples illustrate the changes and the totals
+include every swap. [Open the October 23 comparison](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500)
 
 The earlier 302 vs. 270 example used Nov 2, followed candidates through the remaining snapshot, and let
 holder context break ties in distinct eligible numbers before total complaints. This replay uses a fixed

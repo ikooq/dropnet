@@ -3,6 +3,7 @@
 This session tests whether a recipient can verify a shared-holder lead using a replay link and using a table. Each tool provides the same numbering assignments for the same flagged ranges in the published graph slice. The study measures the narrower task of validating an exact relationship from an existing note.
 
 Give participants the [participant instructions](PARTICIPANT.md) and the current case only. This coordinator guide contains the answer key.
+Use the [session kit](SESSION-KIT.md) to invite volunteers and organize the eight sessions.
 
 ## Setup
 

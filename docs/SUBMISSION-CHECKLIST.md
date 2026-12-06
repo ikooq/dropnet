@@ -7,7 +7,7 @@ The forward test uses FTC files through December 8. See the [runbook](prediction
 
 ## Before you open the form
 
-1. Use the [working browser demo](https://ikooq.github.io/dropnet/#n=7719990716) as the demonstration.
+1. Lead with the [shared-holder check](https://ikooq.github.io/dropnet/#review=771999.689999.965H) and keep the [full number walkthrough](https://ikooq.github.io/dropnet/#n=7719990716) as the second demo link.
 2. If adding an optional video, record and edit it yourself, keep it at or under two minutes, check that it plays
    without a login, and disclose how you made it in the submission.
 3. If the forward test has been scored, add its result to README, EVIDENCE and the submission following the runbook.
@@ -40,7 +40,7 @@ browser walkthrough on Chromium, Firefox and WebKit.
 | Elevator pitch | the **Tagline** line of `docs/devpost.md` (under 200 characters) |
 | About the project | `docs/devpost.md` from "In short" to the end |
 | Built with | the "Built with" section of `docs/devpost.md` |
-| Try it out | https://ikooq.github.io/dropnet/#n=7719990716 and https://github.com/ikooq/dropnet |
+| Try it out | https://ikooq.github.io/dropnet/#review=771999.689999.965H and https://ikooq.github.io/dropnet/#n=7719990716 |
 | Video demo | Optional if using the working demo link |
 
 ## Image gallery, in this order (the first is the cover)

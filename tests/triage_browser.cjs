@@ -37,6 +37,18 @@ async function checkReplay(browser, width) {
         assert(text.startsWith(delta ? `${Math.abs(delta)} ${direction}` : "Same number"));
         assert(text.includes(`changed ${row.replaced} of`));
         assert(text.includes(`${row.added_flagged_later} incoming and ${row.displaced_flagged_later} outgoing`));
+        const examples = page.locator("#queue-examples li");
+        assert.equal(await examples.count(), row.replaced ? 2 : 0);
+        if (row.replaced) {
+          for (const [index, example] of [row.incoming_example, row.displaced_example].entries()) {
+            const description = await examples.nth(index).innerText();
+            assert(description.includes(`${example.range.slice(0, 3)}-${example.range.slice(3)}`));
+            assert(description.includes(`rank ${fmt.format(example.complaints_rank)} with complaints alone, ${fmt.format(example.holder_rank)} with the holder tie-break`));
+            assert(description.includes(example.flagged_later ? "Flagged later that week." : "Did not reach the flagging threshold"));
+          }
+        } else {
+          assert.equal(await page.locator("#example-note").innerText(), "No ranges moved at this budget in this week.");
+        }
       }
     }
     assert.equal(await page.locator("#all-weeks li").count(), data.windows.length);
@@ -49,7 +61,7 @@ async function checkReplay(browser, width) {
     assert.equal(await budget.inputValue(), "1000");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     assert.deepEqual(errors, []);
-    await page.route("**/results.json", (route) => route.abort());
+    await page.route(/\/results\.json(?:\?|$)/, (route) => route.abort());
     await page.reload();
     await page.getByText("The replay could not load. You can download the recorded data below.").waitFor();
     assert(await page.getByRole("link", { name: "Replay data (JSON)" }).isVisible());

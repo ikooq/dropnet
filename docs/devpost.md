@@ -2,16 +2,16 @@
 
 **Tagline:** Dropnet helps analysts decide which phone ranges to review by connecting FTC complaints and NANPA carrier assignments in Relate.
 
-**[Live demo: investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Open 771-999, follow FRACTEL's
-OCN 965H to 689-999, then use **Run this traversal in Cypher** from the number result.
+**[Live demo: investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Follow FRACTEL's OCN 965H to
+689-999, then share a link so a second reviewer can verify the relationship in Relate.
 
 **Code:** https://github.com/ikooq/dropnet
 
 ## In short
 
-**Try the graph.** [Check 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716), open its range, and follow FRACTEL's
-OCN 965H to 689-999. Return to the number result and run the live Cypher traversal to see the same relationship in the query output.
-Use **Copy review summary** to hand off the evidence. Its range-only link lets a second reviewer re-run the exact shared-holder check in Relate from a fresh browser.
+**Try the handoff.** Open range 771-999 from the number result and follow FRACTEL's OCN 965H to 689-999. Return to the
+number result and select **Copy review summary**. The recipient can open the [range-only link](https://ikooq.github.io/dropnet/#review=771999.689999.965H)
+without the full phone number. Select **Inspect the replay in Cypher** to see the verified relationship and the query that checked it.
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 

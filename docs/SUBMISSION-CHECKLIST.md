@@ -24,8 +24,10 @@ The forward test uses FTC files through December 8. See the [runbook](prediction
 1. Open the [worked example](https://ikooq.github.io/dropnet/#n=7719990716) in a private window. Check that the
    result lists FRACTEL as the prefix holder and ONVOY as the 1,000-number block assignee.
 2. Select **Open range 771-999 in graph**, then choose **689-999** under the ranges sharing OCN 965H.
-3. Select **Back to number result**, expand **The Cypher behind this**, and select **Run this traversal in Cypher**.
-   Check that the result includes `689999` in the `related_block` column.
+3. Select **Back to number result**, then **Copy review summary**. Open its range-only link in a fresh tab and verify
+   that it names FRACTEL and OCN `965H`. Select **Inspect the replay in Cypher** and check the `689999` result.
+4. Open the [same ranges with a different claimed OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
+   Check that the demo reports the claimed and actual OCNs separately.
 
 The [Public demo health workflow](https://github.com/ikooq/dropnet/actions/workflows/demo-health.yml) runs the
 browser walkthrough on Chromium, Firefox and WebKit.

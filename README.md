@@ -70,8 +70,9 @@ complaints for the first time. No list of numbers could have held them; the rang
 holders with the most flagged ranges hold 20 or more flagged ranges per 100 they hold, against about 1 for the three
 largest wireless carriers, and that unflagged ranges of the leading holders became flagged later 3.7 times as often as
 others. Matched on earlier complaints and area code, that falls to 1.22× (1.14–1.31) after matching: most of the gap was the
-complaints already there. In a review queue of the first 500 ranges, 302 were flagged later when the holder broke ties,
-against 270 by complaints alone.
+complaints already there. In a fixed seven-day replay across four weeks, adding a holder tie-break at **500 review
+places per week** yielded **1,019 later flags vs. 1,004** with complaints alone. The weekly changes were 0, +14, +2
+and −1. At 1,000 places per week, both queues yielded 1,866. [Try the replay](https://ikooq.github.io/dropnet/triage/)
 
 A range or a holder is a lead for a person to check, not proof: complaints are unverified, caller ID can be faked, and
 numbers can be ported. Dropnet never blocks anything.

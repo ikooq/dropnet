@@ -313,6 +313,25 @@ const REPLAY_QUERY = `MATCH (:Pool)-[:USES_BLOCK]->(start:Block {npa_nxx: $start
 MATCH (c)-[:PART_OF]->(g:CarrierGroup)
 RETURN DISTINCT start.npa_nxx AS start, c.ocn AS ocn, g.name AS holder, related.npa_nxx AS related`;
 
+const REPLAY_ASSIGNMENTS_QUERY = `OPTIONAL MATCH (:Pool)-[:USES_BLOCK]->(start:Block {npa_nxx: $start})
+OPTIONAL MATCH (start)-[:HELD_BY]->(startCarrier:Carrier)
+OPTIONAL MATCH (:Pool)-[:USES_BLOCK]->(related:Block {npa_nxx: $related})
+OPTIONAL MATCH (related)-[:HELD_BY]->(relatedCarrier:Carrier)
+RETURN start.npa_nxx AS start, related.npa_nxx AS related,
+       startCarrier.ocn AS start_ocn, relatedCarrier.ocn AS related_ocn`;
+
+function explainReplayMismatch(start, related, ocn, row) {
+  const missing = [!row?.start && prefixOf(start), !row?.related && prefixOf(related)].filter(Boolean);
+  if (missing.length) return `Flagged range missing from this demo graph: ${missing.join(", ")}.`;
+  const unassigned = [!row.start_ocn && prefixOf(start), !row.related_ocn && prefixOf(related)].filter(Boolean);
+  if (unassigned.length) return `NANPA prefix assignment unavailable in this snapshot: ${unassigned.join(", ")}.`;
+  if (row.start_ocn !== row.related_ocn) {
+    return `The ranges have different prefix holders: ${prefixOf(start)} uses OCN ${row.start_ocn} and ${prefixOf(related)} uses OCN ${row.related_ocn}.`;
+  }
+  if (row.start_ocn !== ocn) return `Both ranges share OCN ${row.start_ocn}. The link claims OCN ${ocn}.`;
+  return "The numbering records show the claimed OCN, but the graph did not verify the shared holder path.";
+}
+
 function replayUrl(start, related, ocn) {
   const url = new URL(location.pathname, location.origin);
   url.hash = `review=${start}.${related}.${ocn}`;
@@ -331,6 +350,7 @@ async function renderReplay(focus = true) {
   const request = ++latestReplay;
   const panel = $("#replay-review");
   panel.hidden = !location.hash.startsWith("#review=");
+  $(".hero .range").hidden = !panel.hidden;
   if (panel.hidden) return;
   ++latestLookup;
   $("#num-out").replaceChildren();
@@ -355,7 +375,8 @@ async function renderReplay(focus = true) {
     const [row] = await q(REPLAY_QUERY, params);
     if (request !== latestReplay) return;
     if (!row) {
-      status.textContent = "This snapshot did not verify the shared holder. One of the ranges may be outside the browser graph.";
+      const [assignments] = await q(REPLAY_ASSIGNMENTS_QUERY, { start, related });
+      if (request === latestReplay) status.textContent = `This snapshot did not verify the shared holder. ${explainReplayMismatch(start, related, ocn, assignments)}`;
       return;
     }
     status.textContent = `Verified in Relate. Both flagged ranges share ${row.holder} (OCN ${row.ocn}) in this snapshot.`;

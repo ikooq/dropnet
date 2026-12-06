@@ -263,6 +263,7 @@ async function checkReplay(page, steps) {
   await status.getByText(/Verified in Relate.*FRACTEL, LLC.*965H/).waitFor();
   assert.equal(await page.locator("#num-in").inputValue(), "");
   assert.equal(await page.locator("#num-out").innerText(), "");
+  assert(await page.locator(".hero .range").isHidden());
   assert.match(await replay.innerText(), /caller ID can be spoofed/i);
   assert(requestLocations.every((location) => !/#review|771999|689999/.test(location)));
   steps.push("verified the range-only link in a new browser context");
@@ -280,15 +281,17 @@ async function checkReplay(page, steps) {
   steps.push("keyboard graph hop and editable query returned the exact connection");
 
   for (const [fragment, expected] of [
-    ["review=771999.689999.839J", /did not verify/],
-    ["review=771999.650215.965H", /did not verify/],
+    ["review=771999.689999.839J", /Both ranges share OCN 965H. The link claims OCN 839J/],
+    ["review=771999.650215.965H", /different prefix holders: 771-999 uses OCN 965H and 650-215 uses OCN 8826/],
+    ["review=771999.202555.965H", /Flagged range missing from this demo graph: 202-555/],
+    ["review=771999.866771.965H", /NANPA prefix assignment unavailable in this snapshot: 866-771/],
     ["review=771999.771999.965H", /invalid/],
   ]) {
     await page.evaluate((hash) => { location.hash = hash; }, fragment);
     await status.getByText(expected).waitFor();
     assert(await related.isHidden());
   }
-  steps.push("rejected a wrong OCN, a different holder and a self-link");
+  steps.push("explained wrong OCN, different holders, missing range and missing assignment; rejected self-link");
 
   const cases = require("node:fs").readFileSync(require("node:path").join(__dirname, "../docs/study/replay/cases.csv"), "utf8");
   for (const record of cases.trim().split(/\r?\n/).slice(1)) {
@@ -304,6 +307,7 @@ async function checkReplay(page, steps) {
   await enterNumber(page, "771-999-0716");
   await page.locator("#num-status").getByText(/771-999-0716.*3 FTC reports/).waitFor();
   assert(await replay.isHidden());
+  assert(await page.locator(".hero .range").isVisible());
   steps.push("returned to ordinary number lookup");
 }
 

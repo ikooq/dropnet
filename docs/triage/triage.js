@@ -3,8 +3,23 @@ const fmt = new Intl.NumberFormat("en-US");
 const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const weekLabel = (week) => `${day.format(new Date(week.start))}–${day.format(new Date(Date.parse(week.end_exclusive) - 86400000))}`;
 
+function renderExamples(row) {
+  const examples = [["Entered the queue", row.incoming_example], ["Left the queue", row.displaced_example]];
+  byId("example-note").textContent = row.replaced
+    ? "One example per side. If a moved range was flagged later that week, the highest-ranked such range is shown."
+    : "No ranges moved at this budget in this week.";
+  byId("queue-examples").replaceChildren(...examples.filter(([, data]) => data).map(([label, data]) => {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = `${label} · ${data.range.slice(0, 3)}-${data.range.slice(3)}`;
+    const outcome = data.flagged_later ? "Flagged later that week." : "Did not reach the flagging threshold that week.";
+    item.append(title, ` — rank ${fmt.format(data.complaints_rank)} with complaints alone, ${fmt.format(data.holder_rank)} with the holder tie-break. Before this week: ${fmt.format(data.eligible_numbers_before)} eligible numbers and ${fmt.format(data.reports_before)} complaints. ${outcome}`);
+    return item;
+  }));
+}
+
 async function showReplay() {
-  const response = await fetch("results.json");
+  const response = await fetch("results.json?v=2");
   if (!response.ok) throw new Error("Replay data unavailable");
   const { windows } = await response.json();
   const weekSelect = byId("window");
@@ -35,6 +50,7 @@ async function showReplay() {
     const change = row.with_holder - row.complaints_only;
     const effect = change ? `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} ranges flagged later` : "Same number of ranges flagged later";
     byId("difference").textContent = `${effect}. The holder changed ${row.replaced} of the ${fmt.format(row.reviewed)} places in the queue. ${row.added_flagged_later} incoming and ${row.displaced_flagged_later} outgoing ranges were flagged later.`;
+    renderExamples(row);
     byId("permalink").href = `#week=${week.start}&budget=${budget}`;
     byId("all-weeks").replaceChildren(...windows.map((entry) => {
       const result = selected(entry);

@@ -29,6 +29,18 @@ def compare(candidates, later, budgets=BUDGETS):
 
     baseline = sorted(candidates, key=lambda b: (*complaint_key(b), b))
     graph = sorted(candidates, key=lambda b: (*complaint_key(b), -candidates[b][2], b))
+    baseline_rank = {block: rank for rank, block in enumerate(baseline, 1)}
+    graph_rank = {block: rank for rank, block in enumerate(graph, 1)}
+
+    def example(changed, ranks):
+        if not changed:
+            return None
+        block = min(changed, key=lambda b: (b not in later, ranks[b]))
+        numbers, reports, _ = candidates[block]
+        return {"range": block, "eligible_numbers_before": numbers, "reports_before": reports,
+                "complaints_rank": baseline_rank[block], "holder_rank": graph_rank[block],
+                "flagged_later": block in later}
+
     results = []
     for budget in budgets:
         left, right = set(baseline[:budget]), set(graph[:budget])
@@ -40,6 +52,8 @@ def compare(candidates, later, budgets=BUDGETS):
             "replaced": len(added),
             "added_flagged_later": len(added & later),
             "displaced_flagged_later": len(displaced & later),
+            "incoming_example": example(added, graph_rank),
+            "displaced_example": example(displaced, baseline_rank),
         })
     return results
 

@@ -13,7 +13,7 @@ def test_published_numbers_match_the_results():
 
 def copy_project(tmp_path):
     prediction = [f"docs/prediction/{f}" for f in ("manifest.json", "numbers.txt", "ranges.txt", "seen_numbers.txt.gz")]
-    for rel in [*claims.FILES.values(), "data/ftc/eval.json", "docs/data/graph.json", "docs/data/carriers.json",
+    for rel in [*claims.FILES.values(), "data/ftc/eval.json", "docs/data/graph.json", "docs/data/carriers.json", "docs/triage/results.json",
                 *prediction]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
@@ -48,6 +48,16 @@ def test_a_missing_honest_comparison_is_reported(tmp_path):
     end = text.index("**14.3%**.", start) + len("**14.3%**.")
     readme.write_text(text[:start] + text[end:], encoding="utf-8")
     assert "README.md: missing 'equal budget (README)'" in claims.check(root)
+
+
+def test_a_stale_weekly_replay_claim_is_reported(tmp_path):
+    root = copy_project(tmp_path)
+    path = root / "docs/devpost.md"
+    text = path.read_text(encoding="utf-8").replace("1,019 later flags", "1,020 later flags")
+    path.write_text(text.replace("+2 and −1", "+2 and +1"), encoding="utf-8")
+    problems = claims.check(root)
+    assert any("weekly review queue' says 1,020, data says 1,019" in p for p in problems)
+    assert any("weekly review changes' says 0, +14, +2 and +1, data says 0, +14, +2 and −1" in p for p in problems)
 
 
 def test_percentages_round_like_the_browser():

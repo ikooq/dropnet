@@ -1,6 +1,6 @@
 """Check that the headline numbers in the README, EVIDENCE, the submission text and the diagram match the results.
 
-Every number is derived from data/ftc/eval.json (the evaluation output); `check(graph=True)` also recounts reports in
+Claims use the evaluation and replay outputs; `check(graph=True)` also recounts reports in
 data/ftc.rl. A claim is a regex whose groups capture numbers in the text: each capture must equal the value computed
 from the data, and the headline claims must appear in every file that is listed for them.
 
@@ -56,7 +56,13 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
      ("README", "EVIDENCE", "devpost")),
     ("holder matched (diagram)", r"→ (\d+\.\d\d)× matched", ("adj",), ("diagram",)),
     ("holder review queue", r"first 500 ranges, (\d+) were flagged later when the holder broke ties, against (\d+) by "
-     r"complaints alone", ("q500_with", "q500_without"), ("README", "devpost")),
+     r"complaints alone", ("q500_with", "q500_without"), ()),
+    ("weekly review queue", r"\*\*([\d,]+) later flags vs\. ([\d,]+)\*\* with complaints alone",
+     ("replay500_with", "replay500_without"), ("README", "devpost")),
+    ("weekly review changes", r"weekly changes were ([-−+\d, ]+ and [-−+\d]+)\.",
+     ("replay500_changes",), ("README", "devpost")),
+    ("weekly review queue tie", r"At 1,000 places per week, both queues yielded ([\d,]+)\.",
+     ("replay1000_tie",), ("README", "devpost")),
     ("headline (README)", r"\*\*Result:\*\* (\d+\.\d)% → (\d+\.\d)% of later complaints.{0,80}?a simple range ranking: "
      r"\s*(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
     ("headline (devpost)", r"matched (\d+\.\d)% with repeat numbers alone and (\d+\.\d)% with flagged ranges added\. "
@@ -73,6 +79,19 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
 
 def pct(x: float, digits: int = 1) -> str:
     return pct_number(x, digits)
+
+
+def replay_values(replay: dict) -> dict[str, str]:
+    weeks = [{row["reviewed"]: row for row in week["budgets"]} for week in replay["windows"]]
+    with_holder = sum(week[500]["with_holder"] for week in weeks)
+    without_holder = sum(week[500]["complaints_only"] for week in weeks)
+    changes = [week[500]["with_holder"] - week[500]["complaints_only"] for week in weeks]
+    deltas = [f"{n:+d}".replace("-", "−") if n else "0" for n in changes]
+    large_with = sum(week[1000]["with_holder"] for week in weeks)
+    large_without = sum(week[1000]["complaints_only"] for week in weeks)
+    return {"replay500_with": f"{with_holder:,}", "replay500_without": f"{without_holder:,}",
+            "replay500_changes": ", ".join(deltas[:-1]) + " and " + deltas[-1],
+            "replay1000_tie": f"{large_with:,}" if large_with == large_without else "queues differ"}
 
 
 def expected(ev: dict) -> dict[str, str]:
@@ -290,7 +309,8 @@ def check(root: Path | str = config.ROOT, graph: bool = False, submission: bool 
     """Return a list of problems; empty means every claim matches the data."""
     root = Path(root)
     ev = json.loads((root / "data" / "ftc" / "eval.json").read_text(encoding="utf-8"))
-    want = expected(ev)
+    replay = json.loads((root / "docs" / "triage" / "results.json").read_text(encoding="utf-8"))
+    want = {**expected(ev), **replay_values(replay)}
     texts = {k: (root / f).read_text(encoding="utf-8") for k, f in FILES.items()}
     problems = []
     for name, rx, groups, required in CLAIMS:

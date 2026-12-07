@@ -24,7 +24,8 @@
             "reports_before": 4,
             "complaints_rank": 104,
             "holder_rank": 97,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "201231",
@@ -32,7 +33,8 @@
             "reports_before": 4,
             "complaints_rank": 97,
             "holder_rank": 121,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -48,7 +50,8 @@
             "reports_before": 4,
             "complaints_rank": 501,
             "holder_rank": 393,
-            "flagged_later": false
+            "flagged_later": false,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "904533",
@@ -56,7 +59,8 @@
             "reports_before": 4,
             "complaints_rank": 500,
             "holder_rank": 501,
-            "flagged_later": false
+            "flagged_later": false,
+            "has_flagged_graph": false
           }
         },
         {
@@ -72,7 +76,8 @@
             "reports_before": 3,
             "complaints_rank": 1012,
             "holder_rank": 551,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "848214",
@@ -80,7 +85,8 @@
             "reports_before": 3,
             "complaints_rank": 993,
             "holder_rank": 1002,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         }
       ]
@@ -104,7 +110,8 @@
             "reports_before": 6,
             "complaints_rank": 102,
             "holder_rank": 65,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "609445",
@@ -112,7 +119,8 @@
             "reports_before": 6,
             "complaints_rank": 97,
             "holder_rank": 102,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -128,7 +136,8 @@
             "reports_before": 4,
             "complaints_rank": 508,
             "holder_rank": 359,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "283202",
@@ -136,7 +145,8 @@
             "reports_before": 4,
             "complaints_rank": 402,
             "holder_rank": 501,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -152,7 +162,8 @@
             "reports_before": 5,
             "complaints_rank": 1064,
             "holder_rank": 950,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "602836",
@@ -160,7 +171,8 @@
             "reports_before": 5,
             "complaints_rank": 997,
             "holder_rank": 1004,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         }
       ]
@@ -184,7 +196,8 @@
             "reports_before": 7,
             "complaints_rank": 123,
             "holder_rank": 87,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "386293",
@@ -192,7 +205,8 @@
             "reports_before": 7,
             "complaints_rank": 95,
             "holder_rank": 101,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -208,7 +222,8 @@
             "reports_before": 5,
             "complaints_rank": 504,
             "holder_rank": 314,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "636393",
@@ -216,7 +231,8 @@
             "reports_before": 5,
             "complaints_rank": 473,
             "holder_rank": 501,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -232,7 +248,8 @@
             "reports_before": 4,
             "complaints_rank": 1007,
             "holder_rank": 678,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "563895",
@@ -240,7 +257,8 @@
             "reports_before": 4,
             "complaints_rank": 927,
             "holder_rank": 1005,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         }
       ]
@@ -274,7 +292,8 @@
             "reports_before": 5,
             "complaints_rank": 505,
             "holder_rank": 478,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "202209",
@@ -282,7 +301,8 @@
             "reports_before": 5,
             "complaints_rank": 467,
             "holder_rank": 633,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         },
         {
@@ -298,7 +318,8 @@
             "reports_before": 4,
             "complaints_rank": 1017,
             "holder_rank": 928,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           },
           "displaced_example": {
             "range": "202271",
@@ -306,7 +327,8 @@
             "reports_before": 4,
             "complaints_rank": 884,
             "holder_rank": 1185,
-            "flagged_later": true
+            "flagged_later": true,
+            "has_flagged_graph": true
           }
         }
       ]

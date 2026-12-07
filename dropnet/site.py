@@ -13,6 +13,7 @@ from .store import rows
 from .tools import jsonable
 
 SITE_DATA = config.ROOT / "docs" / "data" / "graph.json"
+QUEUE_REPLAY = config.ROOT / "docs" / "triage" / "results.json"
 
 
 LOOKUP = config.ROOT / "docs" / "data" / "lookup.txt"
@@ -135,21 +136,35 @@ def write_browser_graph(out: Path, graph: dict) -> None:
     )
 
 
+def queue_graph_ids(path: Path) -> set[str]:
+    replay = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        f"POOL-{example['range']}"
+        for window in replay["windows"]
+        for budget in window["budgets"]
+        for example in (budget["incoming_example"], budget["displaced_example"])
+        if example and example["has_flagged_graph"]
+    }
+
+
 def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str = SITE_DATA,
-           eval_path: Path | str = config.DATA_DIR / "ftc" / "eval.json", top: int = 200, per_pool: int = 40) -> dict:
+           eval_path: Path | str = config.DATA_DIR / "ftc" / "eval.json", top: int = 200, per_pool: int = 40,
+           queue_path: Path | None = None) -> dict:
     conn = store.open_store(ftc_store, read_only=True)
     try:
         pools = api.campaign_list(conn, top, "pool")
         sample = DEMO_NUMBER[:6]
         network = numbering.range_network(conn, sample)
         # Keep the headline pools and include the small public walkthrough even below the top cutoff.
-        extra = [f"POOL-{sample}", *(r["campaign"] for r in network["related"])] if network else []
+        extra = {f"POOL-{sample}", *(r["campaign"] for r in network["related"])} if network else set()
+        if queue_path:
+            extra.update(queue_graph_ids(queue_path))
         exported = {p["id"] for p in pools}
-        if extra:
+        if extra - exported:
             pools.extend(jsonable(dict(r["c"].items())) for r in rows(conn, """
-                MATCH (c:FtcCampaign) WHERE c.id IN $extra
+                MATCH (c:FtcCampaign {kind: 'pool'}) WHERE c.id IN $extra
                 RETURN c ORDER BY c.reports DESC, c.id
-            """, {"extra": [i for i in extra if i not in exported]}))
+            """, {"extra": sorted(extra - exported)}))
         for p in pools:
             p["block"] = p["id"].replace("POOL-", "")
         flag_evidence = range_flag_evidence(conn, [p["block"] for p in pools if not p["toll_free"]])

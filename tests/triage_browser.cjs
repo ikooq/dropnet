@@ -9,7 +9,9 @@ async function checkReplay(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
+  });
   try {
     await page.goto(url);
     const week = page.getByLabel("Filing week");
@@ -45,6 +47,7 @@ async function checkReplay(browser, width) {
             assert(description.includes(`${example.range.slice(0, 3)}-${example.range.slice(3)}`));
             assert(description.includes(`rank ${fmt.format(example.complaints_rank)} with complaints alone, ${fmt.format(example.holder_rank)} with the holder tie-break`));
             assert(description.includes(example.flagged_later ? "Flagged later that week." : "Did not reach the flagging threshold"));
+            assert.equal(await examples.nth(index).getByRole("link").count(), Number(example.has_flagged_graph));
           }
         } else {
           assert.equal(await page.locator("#example-note").innerText(), "No ranges moved at this budget in this week.");
@@ -60,7 +63,26 @@ async function checkReplay(browser, width) {
     assert.equal(await week.inputValue(), "3");
     assert.equal(await budget.inputValue(), "1000");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await week.selectOption("1");
+    await budget.selectOption("500");
+    for (const range of ["283-202", "510-370"]) {
+      await page.getByRole("link", { name: new RegExp(`${range}.*Open in the graph`) }).press("Enter");
+      const heading = page.getByRole("heading", { name: `${range}-xxxx`, exact: true });
+      await heading.waitFor();
+      assert(await heading.evaluate((node) => node === document.activeElement));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+      await page.getByRole("link", { name: "Back to queue comparison" }).click();
+      await week.waitFor();
+      assert.equal(await week.inputValue(), "1");
+      assert.equal(await budget.inputValue(), "500");
+    }
+    await page.goto(new URL("../", url).href);
+    const input = page.getByLabel("Find a six-digit range");
+    await input.fill("283-202");
+    await input.press("Enter");
+    await page.getByRole("heading", { name: "283-202-xxxx", exact: true }).waitFor();
     assert.deepEqual(errors, []);
+    await page.goto(url);
     await page.route(/\/results\.json(?:\?|$)/, (route) => route.abort());
     await page.reload();
     await page.getByText("The replay could not load. You can download the recorded data below.").waitFor();

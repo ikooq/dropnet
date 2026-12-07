@@ -166,7 +166,7 @@ def cmd_hook(a: argparse.Namespace) -> int:
 
 def cmd_site(a: argparse.Namespace) -> int:
     from . import site
-    d = site.export(top=a.top)
+    d = site.export(top=a.top, queue_path=site.QUEUE_REPLAY)
     print(f"Wrote {site.SITE_DATA} ({len(d['pools'])} pools). Serve docs/ (GitHub Pages: branch, /docs).")
     print(f"Wrote {site.LOOKUP}: {site.export_lookup()}")
     print(f"Wrote date-quality index: {site.export_date_quality()}")

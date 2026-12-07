@@ -23,6 +23,7 @@ const GRAPH_BROWSER = "The graph needs a newer browser; the number check still w
 const VIEWER_UNAVAILABLE = "The graph drawing could not load; the number check still works. You can still open related ranges below.";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let data, cy, graphReady, graphFailed, requestGraph, lookupTrip, renderer, latestGraphRequest = 0;
+let showPendingRange;
 
 function updateReturnControls(id) {
   $(".graph-navigation").hidden = !lookupTrip;
@@ -68,7 +69,7 @@ function startGraph() {
   let moduleOptionRead = false;
   let worker;
   try {
-    worker = new Worker(new URL("graph-worker.js?v=6", import.meta.url), {
+    worker = new Worker(new URL("graph-worker.js?v=7", import.meta.url), {
       get type() { moduleOptionRead = true; return "module"; },
     });
   } catch (error) {
@@ -96,6 +97,7 @@ function startGraph() {
     if (reply.type === "metadata") {
       if (data) return;
       data = reply.metadata;
+      showPendingRange?.();
       renderLookupFlagDate();
       renderStatic();
       if (data.eval?.early_warning?.example) {
@@ -616,7 +618,40 @@ function openSharedRange() {
 async function openPool(id, focus = false) {
   const request = ++latestGraphRequest, status = $("#graph-status");
   const blk = id.replace("POOL-", "");
-  if (focus) status.textContent = "Loading range…";
+  const retry = $("#graph-range-retry"), head = $("#head"), numbering = $("#graph-numbering");
+  retry.hidden = true;
+  status.textContent = "Loading range…";
+  head.replaceChildren();
+  delete head.dataset.rangeState;
+  numbering.replaceChildren();
+  cy?.destroy();
+  cy = null;
+  $("#ftc-graph").hidden = true;
+  $("#legend").replaceChildren();
+  $("#graph-detail").textContent = "";
+  updateReturnControls(id);
+  const showRangeHeader = (c, source) => {
+    const detail = `<span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} distinct numbers used for flagging</span>
+      <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>
+      ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
+    if (head.firstElementChild) {
+      head.querySelectorAll(":scope > :not(h3)").forEach((element) => element.remove());
+      head.insertAdjacentHTML("beforeend", detail);
+    } else {
+      head.innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3>${detail}`;
+      if (focus) focusRange();
+    }
+    head.dataset.rangeState = source;
+  };
+  showPendingRange = () => {
+    const snapshot = data?.rangeHeaders[blk];
+    if (!snapshot) return;
+    showRangeHeader(snapshot, "preview");
+    const holder = data.rangeHolders[blk];
+    if (holder) renderNumbering(numbering, blk, [holder], "", false);
+    status.textContent = "Snapshot details shown. Loading the live graph…";
+  };
+  showPendingRange();
   const render = loadRenderer();
   let c, matches, nums, states, subj;
   try {
@@ -631,24 +666,23 @@ async function openPool(id, focus = false) {
     ]);
     if (!c) throw new Error("This range is outside the browser graph slice.");
   } catch (error) {
-    if (request === latestGraphRequest) status.textContent = error.message;
+    if (request === latestGraphRequest) {
+      showPendingRange = null;
+      status.textContent = error.message;
+      if (graphFailed && error.message !== GRAPH_BROWSER) {
+        retry.hidden = false;
+        retry.onclick = () => { connectGraph(); openPool(id, true); };
+      }
+    }
     return;
   }
   if (request !== latestGraphRequest) return;
+  showPendingRange = null;
   status.textContent = "Loading the graph drawing…";
-  updateReturnControls(id);
   document.querySelectorAll("#list .camp-card").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
-  $("#head").innerHTML = `<h3 tabindex="-1">${esc(rangeOf(blk))}</h3><span>${rangeReports(c.all_reports, c.reports)}</span><span>${c.numbers} distinct numbers used for flagging</span>
-    <span>${c.states} states</span><span>${day(c.f)} to ${day(c.l)}</span>
-    ${data.rangeFlags[blk] ? `<p class="range-flag-date">${esc(flagDateText(data.rangeFlags[blk]))}</p>` : ""}`;
+  showRangeHeader(c, "live");
   const assignment = matches[0]?.ocn ? matches[0] : null;
-  renderNumbering($("#graph-numbering"), blk, matches);
-  cy?.destroy();
-  cy = null;
-  $("#ftc-graph").hidden = true;
-  $("#legend").replaceChildren();
-  $("#graph-detail").textContent = "";
-  if (focus) focusRange();
+  renderNumbering(numbering, blk, matches);
 
   const cytoscape = await render;
   if (request !== latestGraphRequest) return;
@@ -719,8 +753,7 @@ function focusRange() {
 // ---- the hero: one number, and the 10,000-number range it belongs to ----
 // The same small preview is fetched for everyone. The full lookup always uses one fixed URL.
 const PREVIEW_BLOCKS = new Set(["771999", "866771", "365826"]);
-const previewLookup = fetchLookup("lookup-preview.txt").catch(() => null);
-let fullLookup;
+let previewLookup, fullLookup;
 const totalReports = (rows) => rows.reduce((sum, [, r]) => sum + r.reports, 0);
 async function fetchLookup(file) {
   const response = await fetch(`data/${file}?v=${DATA_V}`);
@@ -734,7 +767,7 @@ async function fetchLookup(file) {
 }
 
 async function loadLookup(block) {
-  let source = PREVIEW_BLOCKS.has(block) && await previewLookup;
+  let source = PREVIEW_BLOCKS.has(block) && await (previewLookup ??= fetchLookup("lookup-preview.txt").catch(() => null));
   if (!source) source = await (fullLookup ??= fetchLookup("lookup.txt").catch((error) => {
     fullLookup = null;
     throw error;
@@ -1131,11 +1164,14 @@ function boot() {
     url.searchParams.delete("n");
     history.replaceState(null, "", url);
   }
-  loadNumberingPreview();
   connectGraph();
+  if (openSharedRange()) {
+    graphReady.catch(() => {}).then(() => { renderCarriers(); renderPrereg(); });
+    return;
+  }
+  loadNumberingPreview();
   renderCarriers();
   renderPrereg();
-  if (openSharedRange()) return;
   if (location.hash.startsWith("#review=")) {
     renderReplay();
     return;

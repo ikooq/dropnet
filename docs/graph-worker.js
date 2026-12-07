@@ -4,8 +4,8 @@ const WASM_BINARY = new URL("relate_bg.wasm", WASM_URL);
 let db;
 
 async function readAsset(url, progress, fallbackUrl) {
-  let response = await fetch(url);
-  if (response.status === 404 && fallbackUrl) response = await fetch(fallbackUrl);
+  let response = await fetch(url, { priority: "high" });
+  if (response.status === 404 && fallbackUrl) response = await fetch(fallbackUrl, { priority: "high" });
   if (!response.ok) throw new Error(`Graph asset request failed: ${response.status}`);
   progress();
   if (!response.body || typeof TransformStream !== "function") return response;
@@ -84,13 +84,19 @@ self.addEventListener("message", async ({ data: { id, type, url, fallbackUrl, cy
       };
       const snapshot = readAsset(url, progress, fallbackUrl).then((response) => response.json()).then((data) => {
         const { pools, numbering, ...metadata } = data;
+        const rangeHeaders = Object.fromEntries(pools.map((p) => [p.block, {
+          numbers: p.numbers, reports: p.reports, all_reports: p.all_reports, states: p.states,
+          f: p.first_day, l: p.last_day,
+        }]));
+        const rangeHolders = Object.fromEntries(numbering.holders.map((h) => [h.block, { holder: h.carrier, ocn: h.ocn }]));
         const rangeFlags = Object.fromEntries(pools.filter((p) => p.flag_day).map((p) => [p.block, {
           flag_day: p.flag_day,
           numbers_first_seen_after_flag: p.numbers_first_seen_after_flag,
           all_numbers: p.all_numbers,
         }]));
         self.postMessage({ type: "metadata", metadata: {
-          ...metadata, rangeFlags, sliceRangeCount: pools.length, flaggedTotalsByOcn: numbering.flagged_totals_by_ocn,
+          ...metadata, rangeFlags, rangeHeaders, rangeHolders,
+          sliceRangeCount: pools.length, flaggedTotalsByOcn: numbering.flagged_totals_by_ocn,
         } });
         return { pools, numbering };
       });

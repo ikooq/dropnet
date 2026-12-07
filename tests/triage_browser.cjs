@@ -173,6 +173,7 @@ async function checkReplay(browser, width) {
       const heading = page.getByRole("heading", { name: `${range}-xxxx`, exact: true });
       await heading.waitFor();
       assert(await heading.evaluate((node) => node === document.activeElement));
+      await page.locator('#head[data-range-state="live"]').waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
       await page.getByRole("link", { name: "Back to queue comparison" }).click();
       await week.waitFor();
@@ -194,6 +195,7 @@ async function checkReplay(browser, width) {
     await input.fill("283-202");
     await input.press("Enter");
     await page.getByRole("heading", { name: "283-202-xxxx", exact: true }).waitFor();
+    await page.locator('#head[data-range-state="live"]').waitFor();
     assert.deepEqual(errors, []);
     await page.goto(url);
     await page.route(/\/results\.json(?:\?|$)/, (route) => route.abort());

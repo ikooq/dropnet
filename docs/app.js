@@ -69,7 +69,7 @@ function startGraph() {
   let moduleOptionRead = false;
   let worker;
   try {
-    worker = new Worker(new URL("graph-worker.js?v=7", import.meta.url), {
+    worker = new Worker(new URL("graph-worker.js?v=8", import.meta.url), {
       get type() { moduleOptionRead = true; return "module"; },
     });
   } catch (error) {

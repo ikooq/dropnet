@@ -9,6 +9,9 @@
 // Run failure cases against the local docs server: node tests/demo_browser.cjs failures <url> chromium
 // Verify the lookup with a withheld graph and retry after timeouts: node tests/demo_browser.cjs recovery <url> chromium
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const zlib = require("node:zlib");
 const playwright = require("playwright");
 
 const [mode, url, engines = "chromium"] = process.argv.slice(2);
@@ -206,7 +209,7 @@ async function checkReview(page, context, steps) {
 }
 
 const wasmModule = /\/vendor\/relate-wasm-1\.0\.1\/relate\.js(?:\?|$)/;
-const wasmBinary = /\/vendor\/relate-wasm-1\.0\.1\/relate_bg\.wasm(?:\?|$)/;
+const wasmBinary = /\/vendor\/relate-wasm-1\.0\.1\/relate_bg\.wasm(?:\.(?:br|gz))?(?:\?|$)/;
 const viewerScript = /\/vendor\/cytoscape-3\.30\.2\/cytoscape\.min\.js(?:\?|$)/;
 const workerScript = /\/graph-worker\.js(?:\?|$)/;
 const browserGraph = /\/data\/graph-browser\.json(?:\?|$)/;
@@ -439,6 +442,15 @@ const failures = {
     prepare: async (context) => context.route(wasmBinary, (route) => route.abort()),
     requests: wasmBinary,
     message: "The graph could not load; the number check still works.",
+  },
+  "Compressed WASM corrupted": {
+    prepare: async (context) => context.route(/\/relate_bg\.wasm\.(?:br|gz)(?:\?|$)/, (route) =>
+      route.fulfill({ body: "This is not a compressed WebAssembly module." })),
+    requests: /\/relate_bg\.wasm(?:\?|$)/,
+    async check(page) {
+      await checkHolders(page);
+      await checkHolderTraversal(page);
+    },
   },
   "Cytoscape script blocked": {
     prepare: async (context) => context.route(viewerScript, (route) => route.abort()),
@@ -708,6 +720,10 @@ async function main() {
   assert(["path", "review", "study", "failures", "recovery", "walkthrough", "replay", "cold-range"].includes(mode) && url,
     "Pass path|review|study|failures|recovery|walkthrough|replay|cold-range, a demo URL, and optional engine names.");
   assert(Number.isInteger(coldRuns) && coldRuns > 0, "DROPNET_COLD_RUNS must be a positive integer.");
+  const binary = path.join(__dirname, "../docs/vendor/relate-wasm-1.0.1/relate_bg.wasm");
+  const raw = fs.readFileSync(binary);
+  assert(zlib.brotliDecompressSync(fs.readFileSync(binary + ".br")).equals(raw));
+  assert(zlib.gunzipSync(fs.readFileSync(binary + ".gz")).equals(raw));
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });
     try {

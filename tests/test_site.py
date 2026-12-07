@@ -96,6 +96,10 @@ def test_public_demo_ships_the_browser_dependencies_with_their_licenses():
     assert f"'./{opfs}'" in module and (relate / opfs).is_file()
     with (relate / "relate_bg.wasm").open("rb") as wasm:
         assert wasm.read(4) == b"\x00asm"
+    binary = (relate / "relate_bg.wasm").read_bytes()
+    gzip_asset = (relate / "relate_bg.wasm.gz").read_bytes()
+    assert gzip.decompress(gzip_asset) == binary
+    assert (relate / "relate_bg.wasm.br").stat().st_size < len(gzip_asset) < 0.4 * len(binary)
     assert "Apache License" in (relate / "LICENSE").read_text(encoding="utf-8")
     assert (cytoscape / "cytoscape.min.js").is_file()
     assert "The Cytoscape Consortium" in (cytoscape / "LICENSE").read_text(encoding="utf-8")

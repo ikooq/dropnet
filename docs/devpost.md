@@ -2,19 +2,17 @@
 
 **Tagline:** Dropnet helps analysts decide which phone ranges to review by connecting FTC complaints and NANPA carrier assignments in Relate.
 
-**[Verify the shared holder in the live demo](https://ikooq.github.io/dropnet/#review=771999.689999.965H).** Relate
-checks whether `771-999` and `689-999` share FRACTEL's OCN `965H`. Select **Inspect the replay in Cypher** to rerun
-the query, then try [the same ranges with a wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
-
 **Code:** https://github.com/ikooq/dropnet
 
 ## In short
 
-**Try the handoff.** [Open the range-only link](https://ikooq.github.io/dropnet/#review=771999.689999.965H) to verify
-that `771-999` and `689-999` share OCN `965H` in this snapshot. Select **Inspect the replay in Cypher**, then open
-[the same claim with the wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J) to see why it fails.
-To make your own handoff, [investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716) and select
-**Copy review summary**. The verification link does not carry the full phone number.
+1. **[Verify a shared holder](https://ikooq.github.io/dropnet/#review=771999.689999.965H).** Relate checks whether
+   `771-999` and `689-999` share FRACTEL's OCN `965H`. Inspect the query in Cypher, or try
+   [the same ranges with a wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
+2. **[See a queue decision for 283-202](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=complaints&range=283202).**
+   Change **Rank by** to **Complaints with holder tie-break**. The range moves from 402nd to 501st, one place outside the 500-range budget.
+3. **[Check the evidence](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay).**
+   See how both queues were built and what happened across all four weeks.
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 
@@ -23,10 +21,6 @@ To make your own handoff, [investigate 771-999-0716](https://ikooq.github.io/dro
 **The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scores FTC files through Dec 8 with lists frozen on Nov 23.
 
 **The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no legitimate calls. A range or holder is a lead for a person to check; Dropnet never blocks anything.
-
-[See which ranges entered and left the review queue](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500). The replay shows both ranks and the eventual flag outcome for each example. Change the week and review budget to see when holder context helped and when it cost places. [Replay method](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
-
-[Open the complete queue for October 23](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=holder). Open any range to see why it ranked there and how many complaints had been filed on each prior day, or download the selected queue as CSV.
 
 [Try the example, no install](https://ikooq.github.io/dropnet/#n=7719990716) · [Every result, its method and its limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md)
 

@@ -79,9 +79,21 @@ async function checkQueue(browser, width) {
     await page.getByRole("heading", { name: "Review range 283-202" }).waitFor();
     assert.match(await page.locator("#as-of-ranks").innerText(), /Rank 402 with complaints only, or 501 with the holder tie-break/);
     assert(await page.locator("#queue-rows").getByRole("link", { name: "Review range 283-202" }).isVisible());
-    await page.goto(new URL("#week=2026-10-23&budget=500&view=queue&order=holder&range=283202", url).href);
-    await page.getByText(/That range is outside this queue/).waitFor();
-    assert(await page.locator("#as-of-detail").isHidden());
+    const order = page.getByLabel("Rank by");
+    await order.focus();
+    await order.press("ArrowUp");
+    const outside = page.getByText("Rank 501 is 1 place outside the 500-range budget.", { exact: true });
+    await outside.waitFor();
+    assert(await order.evaluate((node) => node === document.activeElement));
+    assert(await page.getByRole("heading", { name: "Review range 283-202" }).isVisible());
+    assert.match(page.url(), /order=holder&range=283202$/);
+    assert.equal(await page.locator("#queue-rows").getAttribute("start"), "476");
+    assert.equal(await page.locator("#queue-rows").getByRole("link", { name: "Review range 283-202" }).count(), 0);
+    await page.reload();
+    await outside.waitFor();
+    await page.getByLabel("Ranges to review").selectOption("1000");
+    await page.getByText("Rank 501 is within the 1,000-range budget.", { exact: true }).waitFor();
+    assert(await page.locator("#queue-rows").getByRole("link", { name: "Review range 283-202" }).isVisible());
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -146,6 +158,14 @@ async function checkReplay(browser, width) {
     assert.equal(await week.inputValue(), "3");
     assert.equal(await budget.inputValue(), "1000");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+
+    await page.goto(new URL("#week=2099-01-01&budget=17", url).href);
+    await page.waitForFunction(() => document.querySelector("#window").value === "0");
+    assert.equal(await budget.inputValue(), "500");
+    const defaultBudget = data.windows[0].budgets.find((row) => row.reviewed === 500);
+    assert.equal(await page.locator("#baseline").innerText(), `${defaultBudget.complaints_only} of 500`);
+    assert.equal(await page.locator("#holder").innerText(), `${defaultBudget.with_holder} of 500`);
+    assert.equal(await page.locator("#permalink").getAttribute("href"), `#week=${data.windows[0].start}&budget=500`);
     await week.selectOption("1");
     await budget.selectOption("500");
     for (const range of ["283-202", "510-370"]) {
@@ -159,6 +179,16 @@ async function checkReplay(browser, width) {
       assert.equal(await week.inputValue(), "1");
       assert.equal(await budget.inputValue(), "500");
     }
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.goto(new URL("../", url).href);
+    const heroLink = page.getByRole("link", { name: "See which ranges make the review queue" });
+    await heroLink.waitFor();
+    assert(await heroLink.evaluate((link) => {
+      const rect = link.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    }));
+    await heroLink.press("Enter");
+    await page.getByRole("heading", { name: "Review range 283-202" }).waitFor();
     await page.goto(new URL("../", url).href);
     const input = page.getByLabel("Find a six-digit range");
     await input.fill("283-202");

@@ -33,3 +33,6 @@ jobs:
       - run: node tests/demo_browser.cjs replay https://ikooq.github.io/dropnet/ ${{ matrix.browser }}
       - if: matrix.browser == 'chromium'
         run: node tests/demo_browser.cjs walkthrough https://ikooq.github.io/dropnet/ chromium
+      - name: Check the public review queues
+        if: matrix.browser == 'chromium'
+        run: node tests/triage_browser.cjs https://ikooq.github.io/dropnet/triage/ chromium

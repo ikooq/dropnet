@@ -1061,22 +1061,22 @@ $("#q-text").value = QUERIES[0][1];
 let latestQuery = 0, queryParams;
 async function run() {
   const request = ++latestQuery, t0 = performance.now();
-  const params = $("#q-params");
+  const params = $("#q-params"), status = $("#q-meta");
   params.hidden = !queryParams;
   params.textContent = queryParams ? `Parameters: ${JSON.stringify(queryParams)}` : "";
-  $("#q-meta").textContent = "Running query…";
+  status.textContent = "Running query…";
   try {
     if (/\b(CREATE|MERGE|DELETE|SET|REMOVE|DROP)\b/i.test($("#q-text").value)) throw new Error("This console only reads. Remove CREATE, MERGE, SET, DELETE, REMOVE or DROP and run it again.");
     const rows = await q($("#q-text").value, queryParams);
     if (request !== latestQuery) return;
     const cols = rows.length ? Object.keys(rows[0]) : [];
-    $("#q-meta").textContent = `${rows.length} rows in ${(performance.now() - t0).toFixed(1)} ms`;
+    status.textContent = `${rows.length} ${rows.length === 1 ? "row" : "rows"} in ${(performance.now() - t0).toFixed(1)} ms`;
     $("#q-out").innerHTML = rows.length ? `<table class="grid"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>`
       + rows.map((r) => `<tr>${cols.map((c) => `<td>${esc(typeof r[c] === "object" ? JSON.stringify(r[c]) : r[c])}</td>`).join("")}</tr>`).join("")
       + "</tbody></table>" : `<p class="quiet">The query returned no rows.</p>`;
   } catch (e) {
     if (request !== latestQuery) return;
-    $("#q-meta").textContent = "";
+    status.textContent = "Query failed. See the error below.";
     $("#q-out").innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }
 }

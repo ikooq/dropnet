@@ -29,6 +29,22 @@ async function checkNumber(page) {
   await page.locator("#num-status").getByText(/771-999-0716.*3 FTC reports/).waitFor();
 }
 
+async function checkLookupRecovery(page) {
+  const guidance = "Enter a 10-digit US or Canadian number, like 866-771-6581.";
+  const status = page.locator("#num-status");
+  const result = page.locator("#num-out");
+  const resultLink = result.getByRole("link", { name: "Link to this result" });
+  await enterNumber(page, "771-999");
+  await result.getByText(guidance, { exact: true }).waitFor();
+  assert.equal(await status.textContent(), guidance);
+  assert.equal(await resultLink.count(), 0);
+
+  await checkNumber(page);
+  await resultLink.waitFor();
+  assert.equal(await resultLink.getAttribute("href"), "#n=7719990716");
+  assert.equal(await result.getByText(guidance, { exact: true }).count(), 0);
+}
+
 async function checkHolders(page) {
   await checkAssignments(page);
   await page.locator("#lookup-numbering").getByText(/10 of 606 shown.*225 of 6,091 flagged ranges/).waitFor();
@@ -58,7 +74,7 @@ async function checkHolderTraversal(page) {
 }
 
 async function checkPath(page, steps) {
-  await checkNumber(page);
+  await checkLookupRecovery(page);
   steps.push("lookup");
   await checkHolders(page);
   steps.push("holders");
@@ -91,11 +107,40 @@ async function checkPath(page, steps) {
   assert.match(await page.locator("#prereg-lede").innerText(), /includes some dates before\s+the public freeze/);
   assert.equal(await page.locator("#prereg-tests li").count(), 3);
   steps.push("forward test");
-  await page.locator("#q-text").fill("MATCH (b:Block) RETURN count(b) AS ranges");
-  await page.locator("#q-go").click();
-  await page.locator("#q-out td").getByText("225", { exact: true }).waitFor();
+  await checkCypherAnnouncements(page);
   steps.push("Cypher");
   assert.deepEqual(steps, fullPath);
+}
+
+async function checkCypherAnnouncements(page) {
+  const editor = page.getByRole("textbox", { name: "Cypher query" });
+  const run = page.getByRole("button", { name: "Run query", exact: true });
+  const status = page.locator('#q-meta[role="status"]');
+  assert.equal(await status.getAttribute("aria-live"), "polite");
+  assert.equal(await status.getAttribute("aria-atomic"), "true");
+  const history = await status.evaluateHandle((node) => {
+    const messages = [];
+    new MutationObserver(() => messages.push(node.textContent)).observe(node, { childList: true });
+    return messages;
+  });
+
+  await editor.fill("MATCH (b:Block) RETURN count(b) AS ranges");
+  await run.press("Enter");
+  await status.getByText(/^1 row in /).waitFor();
+  const table = page.locator("#q-out").getByRole("table");
+  await table.getByRole("columnheader", { name: "ranges" }).waitFor();
+  await table.getByRole("cell", { name: "225", exact: true }).waitFor();
+  assert.equal(await status.getByRole("table").count(), 0);
+  assert((await history.jsonValue()).includes("Running query…"));
+  assert(await run.evaluate((button) => button === document.activeElement));
+
+  await editor.fill("MATCH (");
+  await run.press("Enter");
+  await status.getByText("Query failed. See the error below.", { exact: true }).waitFor();
+  const error = page.locator("#q-out .err");
+  await error.waitFor();
+  assert.match(await error.innerText(), /parse|syntax|expected/i);
+  assert(await run.evaluate((button) => button === document.activeElement));
 }
 
 async function tabTo(page, locator) {

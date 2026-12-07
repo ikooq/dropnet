@@ -51,10 +51,15 @@ function rankReason(row, order) {
   return `${counts} · ${row.holder_is_leading ? "leading-holder priority on ties" : "no leading-holder priority"}`;
 }
 
-function renderCase(row, week, order, url) {
+function renderCase(row, week, budget, order, rank, url) {
   byId("as-of-detail").hidden = !row;
   if (!row) return;
   byId("as-of-title").textContent = `Review range ${displayRange(row.range)}`;
+  const outside = row[rank] - budget;
+  const places = `${fmt.format(outside)} ${outside === 1 ? "place" : "places"}`;
+  byId("as-of-budget").textContent = outside > 0
+    ? `Rank ${fmt.format(row[rank])} is ${places} outside the ${fmt.format(budget)}-range budget.`
+    : `Rank ${fmt.format(row[rank])} is within the ${fmt.format(budget)}-range budget.`;
   byId("as-of-complaints").textContent =
     `Before ${week}: ${fmt.format(row.eligible_numbers)} distinct numbers after excluding area-code matches, ` +
     `${fmt.format(row.reports)} complaints in total. This range had not yet reached the flagging threshold.`;
@@ -148,7 +153,7 @@ async function showReplay() {
     const queueView = link.get("view") === "queue";
     const range = link.get("range");
     const previous = currentView;
-    currentView = { queueView, range };
+    currentView = { queueView, range, week: week.start };
     weekSelect.value = String(weekIndex);
     budgetSelect.value = String(budget);
     orderSelect.value = order;
@@ -176,7 +181,7 @@ async function showReplay() {
     exportButton.disabled = true;
     queueRows.replaceChildren();
     pageNav.hidden = true;
-    byId("as-of-detail").hidden = true;
+    if (previous?.week !== week.start || previous.range !== range) byId("as-of-detail").hidden = true;
     status.textContent = "Loading the queue…";
     let rows;
     try {
@@ -189,15 +194,15 @@ async function showReplay() {
 
     const rank = order === "holder" ? "holder_rank" : "complaints_rank";
     const queue = rows.filter((row) => row[rank] <= budget).sort((a, b) => a[rank] - b[rank]);
-    const caseIndex = queue.findIndex((row) => row.range === range);
+    const caseRow = rows.find((row) => row.range === range);
     const pageCount = Math.max(1, Math.ceil(queue.length / PAGE_SIZE));
     const requestedPage = Number(link.get("page"));
-    const page = caseIndex >= 0 ? Math.floor(caseIndex / PAGE_SIZE) + 1
+    const page = caseRow ? Math.min(pageCount, Math.ceil(caseRow[rank] / PAGE_SIZE))
       : Number.isInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
     const start = (page - 1) * PAGE_SIZE;
     const shown = queue.slice(start, start + PAGE_SIZE);
-    renderCase(queue[caseIndex], week.start, order, queueHash(page));
-    status.textContent = `${range && caseIndex < 0 ? "That range is outside this queue. " : ""}` +
+    renderCase(caseRow, week.start, budget, order, rank, queueHash(page));
+    status.textContent = `${range && !caseRow ? "No details for that range in the published queue for this week. " : ""}` +
       (shown.length ? `Showing ${fmt.format(start + 1)}–${fmt.format(start + shown.length)} of ${fmt.format(queue.length)} ranked ranges.`
         : "No ranges in this queue.");
     queueRows.start = start + 1;
@@ -222,8 +227,8 @@ async function showReplay() {
     exportButton.onclick = () => downloadQueue(week.start, budget, order, queue,
       (row, index) => new URL(queueHash(Math.floor(index / PAGE_SIZE) + 1, row.range), location.href).href);
 
-    if (caseIndex >= 0) byId("as-of-title").focus();
-    else if (focus && previous?.queueView) {
+    if (caseRow && (focus || !previous)) byId("as-of-title").focus();
+    else if (!caseRow && focus && previous?.queueView) {
       (byId(`queue-range-${previous.range}`) || queueRows.querySelector("a") || byId("queue-title")).focus();
     }
   }
@@ -231,7 +236,8 @@ async function showReplay() {
   function applyFilters() {
     const week = windows[Number(weekSelect.value)].start;
     const budget = budgetSelect.value;
-    const hash = currentView.queueView ? queuesHash(week, budget, orderSelect.value) : `#week=${week}&budget=${budget}`;
+    const hash = currentView.queueView ? queuesHash(week, budget, orderSelect.value, 1, currentView.range)
+      : `#week=${week}&budget=${budget}`;
     history.replaceState(null, "", hash);
     update();
   }

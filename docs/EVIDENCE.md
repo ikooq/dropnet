@@ -196,6 +196,15 @@ The full database, `data/ftc.rl`, contains the FTC snapshot and the matching US 
 
 - The local UI can rank OCNs by distinct flagged ranges and traverse from one range through its holder to related ranges. Shared assignment describes numbering administration. Portability and caller-ID spoofing limit attribution, and a rate center describes the numbering resource rather than the caller's location.
 
+### Full flagged-range CSV
+
+[Download `flagged-ranges-by-ocn.csv`](data/flagged-ranges-by-ocn.csv) to see the flagged ranges with known NANPA
+prefix holders in the full snapshot. The browser graph covers a smaller slice. The `ocn` column is the prefix
+holder's Operating Company Number, and `range` is a six-digit prefix (area code plus exchange).
+In a spreadsheet, use the CSV import dialog and set both columns to Text to preserve the original codes,
+including leading zeros. Filter `ocn` for the exact text `965H` to list FRACTEL's flagged prefixes. The fields
+describe numbering assignments and cannot establish who made a call or whether anyone acted improperly.
+
 ## Agents and MCP
 
 `.mcp.json` starts Dropnet's read-only MCP tools (`assess_number`, `carriers`, `carrier_detail`, `ftc_campaigns`,

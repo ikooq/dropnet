@@ -8,3 +8,7 @@ Dropnet serves these versioned, unmodified browser files from the same origin as
 | `cytoscape-3.30.2/` | [`cytoscape@3.30.2` npm release](https://registry.npmjs.org/cytoscape/-/cytoscape-3.30.2.tgz) | MIT. The license and copyright notice are from the npm archive. |
 
 Relate's `relate.js` loads `relate_bg.wasm` and imports the generated `snippets/…/js/opfs.js` module by relative path. Keep that layout when updating the release. The Cytoscape file is `dist/cytoscape.min.js` from its archive.
+
+The `.wasm.br` and `.wasm.gz` files are lossless copies of the vendored Relate binary, encoded with Node's
+`brotliCompressSync` (quality 11) and `gzipSync` (level 9). The graph worker uses browser-native decompression
+and keeps the original binary as a fallback. Regenerate the compressed copies whenever the upstream file changes.

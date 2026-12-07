@@ -18,6 +18,29 @@ async function readAsset(url, progress, fallbackUrl) {
   return new Response(body, { headers: { "Content-Type": response.headers.get("Content-Type") || "" } });
 }
 
+async function compileWasm(response) {
+  if (typeof WebAssembly.compileStreaming === "function" &&
+      response.headers.get("Content-Type") === "application/wasm") return WebAssembly.compileStreaming(response);
+  return WebAssembly.compile(await response.arrayBuffer());
+}
+
+async function loadWasm(progress) {
+  for (const [format, extension] of [["brotli", "br"], ["gzip", "gz"]]) {
+    try {
+      const decoder = new DecompressionStream(format);
+      const compressed = new URL(`relate_bg.wasm.${extension}`, WASM_URL);
+      const response = await readAsset(compressed, progress);
+      if (!response.body) continue;
+      // Static hosts may serve compressed files as ordinary bytes. Set the MIME after decoding.
+      return await compileWasm(new Response(response.body.pipeThrough(decoder),
+        { headers: { "Content-Type": "application/wasm" } }));
+    } catch {
+      // Older browsers and hosts that cannot serve this encoding can use the next asset.
+    }
+  }
+  return compileWasm(await readAsset(WASM_BINARY, progress));
+}
+
 function q(cypher, params) {
   const result = JSON.parse(db.execute(cypher, params ? JSON.stringify(params) : null));
   if (result.error) throw new Error(result.error);
@@ -100,9 +123,9 @@ self.addEventListener("message", async ({ data: { id, type, url, fallbackUrl, cy
         } });
         return { pools, numbering };
       });
-      // Start downloading the binary alongside the small JS binding and snapshot.
-      const engine = Promise.all([import(WASM_URL), readAsset(WASM_BINARY, progress)]).then(async ([{ default: init, RelateDb }, binary]) => {
-        await init({ module_or_path: binary });
+      // Compile the binary alongside the import of the browser bindings and the snapshot download.
+      const engine = Promise.all([import(WASM_URL), loadWasm(progress)]).then(async ([{ default: init, RelateDb }, module]) => {
+        await init({ module_or_path: module });
         return new RelateDb();
       });
       // Send the snapshot's non-graph content even if Relate itself fails to start.

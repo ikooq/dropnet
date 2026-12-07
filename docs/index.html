@@ -40,6 +40,7 @@
         <button class="go" id="num-go" type="submit">Check</button>
       </form>
       <p><button type="button" class="example-case" id="try-example">Investigate example 771-999-0716</button></p>
+      <p><a href="triage/#week=2026-10-23&amp;budget=500&amp;view=queue&amp;order=complaints&amp;range=283202">See which ranges make the review queue</a></p>
       <p>Dropnet uses unverified FTC complaints to show patterns across number ranges, not proof about a caller.</p>
       <p class="quiet" id="num-hint">The number stays in your browser. Result links keep it after #, outside the HTTP request.</p>
       <p id="num-status" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -75,7 +76,6 @@
       <p class="quiet" id="eval-caption"></p>
       <div id="eval-bars"></div>
       <p class="quiet" id="eval-note"></p>
-      <p><a href="triage/">Compare the same review budget with and without holder context</a></p>
     </div>
     <div>
       <h2>Matching area codes</h2>
@@ -161,7 +161,7 @@
       <label class="sr" for="q-text">Cypher query</label>
       <textarea id="q-text" rows="5" spellcheck="false"></textarea>
     <p class="quiet" id="q-params" hidden></p>
-    <div class="row"><button class="go small" id="q-go">Run query</button><span class="quiet" id="q-meta"></span></div>
+    <div class="row"><button class="go small" id="q-go">Run query</button><span class="quiet" id="q-meta" role="status" aria-live="polite" aria-atomic="true"></span></div>
     <div id="q-out"></div>
   </section>
 </main>
@@ -186,6 +186,6 @@
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner.</div>
 </template>
-<script type="module" src="app.js?v=37"></script>
+<script type="module" src="app.js?v=38"></script>
 </body>
 </html>

@@ -59,7 +59,7 @@ async function checkAssignments(page) {
 }
 
 const openRange = (page) => page.getByRole("button", { name: "Open range 771-999 in graph", exact: true });
-const graphHeading = (page, range) => page.locator("#head h3").getByText(range + "-xxxx", { exact: true });
+const graphHeading = (page, range) => page.locator('#head[data-range-state="live"] h3').getByText(range + "-xxxx", { exact: true });
 const relatedRange = (page) => page.locator("#graph-numbering").getByRole("button", { name: "689-999", exact: true });
 
 async function checkHolderTraversal(page) {
@@ -588,6 +588,38 @@ async function checkRecovery(page, context, steps) {
   steps.push("graph hop");
 }
 
+async function checkColdRange(page, context, steps) {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await context.route(wasmBinary, async (route) => {
+    await gate;
+    await route.abort().catch(() => {});
+  }, { times: 1 });
+  await page.clock.install();
+  const preview = page.locator('#head[data-range-state="preview"] h3');
+  let snapshot;
+  try {
+    await page.goto(new URL("#range=283202&week=2026-10-23&budget=500", url).href, { waitUntil: "domcontentloaded" });
+    await preview.getByText("283-202-xxxx", { exact: true }).waitFor();
+    snapshot = await page.locator("#head").innerText();
+    await page.locator("#graph-status").getByText("Snapshot details shown. Loading the live graph…").waitFor();
+    assert.equal(await page.locator("#graph-numbering [data-numbering-query]:not([hidden])").count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Back to queue comparison" }).getAttribute("href"),
+      "triage/#week=2026-10-23&budget=500");
+    steps.push("range and return link available while WASM is blocked");
+    await page.clock.fastForward(30_500);
+    await page.getByRole("button", { name: "Retry range graph" }).waitFor();
+    assert(await preview.isVisible());
+  } finally {
+    release();
+  }
+  await page.getByRole("button", { name: "Retry range graph" }).press("Enter");
+  await graphHeading(page, "283-202").waitFor();
+  assert.equal(await page.locator("#head").innerText(), snapshot);
+  await page.locator("#ftc-graph canvas").first().waitFor();
+  steps.push("timeout kept the preview; keyboard retry opened the live Relate graph");
+}
+
 async function run(browser, engine, profile, injected) {
   const mobile = profile === "mobile";
   const viewport = mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 };
@@ -630,6 +662,8 @@ async function run(browser, engine, profile, injected) {
       await checkReplay(page, steps);
     } else if (mode === "recovery") {
       await checkRecovery(page, context, steps);
+    } else if (mode === "cold-range") {
+      await checkColdRange(page, context, steps);
     } else {
       if (sameOriginOnly && !injected) {
         const workerGate = new Promise((resolve) => { releaseWorker = resolve; });
@@ -650,7 +684,8 @@ async function run(browser, engine, profile, injected) {
       else await checkPath(page, steps);
     }
     assert.deepEqual(pageErrors, []);
-    if (!injected) assert.deepEqual(console, []);
+    if (!injected) assert.deepEqual(console, mode === "cold-range"
+      ? console.filter((line) => /ERR_ABORTED|ERR_FAILED/.test(line)) : []);
     if (mode === "walkthrough") assert.deepEqual(requestFailures, []);
     if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
     if (sameOriginOnly) assert.deepEqual(requests.filter((request) => foreign(new URL(request))), []);
@@ -670,7 +705,8 @@ async function run(browser, engine, profile, injected) {
 }
 
 async function main() {
-  assert(["path", "review", "study", "failures", "recovery", "walkthrough", "replay"].includes(mode) && url, "Pass path|review|study|failures|recovery|walkthrough|replay, a demo URL, and optional engine names.");
+  assert(["path", "review", "study", "failures", "recovery", "walkthrough", "replay", "cold-range"].includes(mode) && url,
+    "Pass path|review|study|failures|recovery|walkthrough|replay|cold-range, a demo URL, and optional engine names.");
   assert(Number.isInteger(coldRuns) && coldRuns > 0, "DROPNET_COLD_RUNS must be a positive integer.");
   for (const engine of engines.split(",")) {
     const browser = await playwright[engine].launch({ executablePath });

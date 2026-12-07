@@ -36,3 +36,6 @@ jobs:
       - name: Check the public review queues
         if: matrix.browser == 'chromium'
         run: node tests/triage_browser.cjs https://ikooq.github.io/dropnet/triage/ chromium
+      - name: Check cold range recovery
+        if: matrix.browser == 'chromium'
+        run: node tests/demo_browser.cjs cold-range https://ikooq.github.io/dropnet/ chromium

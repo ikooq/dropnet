@@ -10,9 +10,12 @@
    `771-999` and `689-999` share FRACTEL's OCN `965H`. Inspect the query in Cypher, or try
    [the same ranges with a wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
 2. **[See a queue decision for 283-202](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=complaints&range=283202).**
-   Change **Rank by** to **Complaints with holder tie-break**. The range moves from 402nd to 501st, one place outside the 500-range budget.
+   Change **Rank by** to **Complaints with holder tie-break**. `283-202` moves from 402nd to 501st, one place outside
+   the 500-range budget. [`510-370`](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=holder&range=510370)
+   moves from 508th to 359th and enters the queue. Each range had four eligible numbers and four complaints before that week.
 3. **[Check the evidence](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay).**
-   See how both queues were built and what happened across all four weeks.
+   Both examples later reached the flagging threshold. At 500 places per week the holder tie-break yielded 1,019 later
+   flags against 1,004 across four weeks, with a decrease in one week. These are outcomes in a historical replay of unverified complaints.
 
 **The problem.** Most numbers in FTC unwanted-call complaints are reported only once, so a list of reported numbers is always a step behind.
 

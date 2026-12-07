@@ -1,6 +1,7 @@
 main { max-width: 880px; }
 .top { max-width: 880px; }
 h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; margin: 0 0 18px; }
+.hero { display: block; }
 .filters, .sources { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .filters { margin: 22px 0 12px; }
 .filters label { display: grid; gap: 5px; }
@@ -12,3 +13,23 @@ h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; margin: 0 0 18px; }
 #difference { min-height: 3em; }
 #all-weeks { padding-inline-start: 1.5rem; }
 #all-weeks li { padding-block: 4px; }
+.queue-modes, .queue-pages { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.queue-modes a, .queue-pages a, .queue-button {
+  display: inline-block; padding: 8px 12px; border: 1px solid var(--muted); border-radius: 4px;
+  color: var(--ink); background: var(--raise); font-weight: 700;
+}
+.queue-modes [aria-current="page"] { background: var(--ink); color: var(--paper); text-decoration: none; }
+.queue-tools { align-items: end; }
+.queue-tools label, .queue-tools select { min-width: 0; max-width: 100%; }
+.queue-button:disabled { cursor: default; color: var(--muted); }
+.queue-rows { padding-inline-start: 3.5ch; margin: 12px 0; }
+.queue-rows li { padding: 8px 0 8px 8px; border-bottom: 1px solid var(--rule); }
+.queue-rows li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue-rows a { display: inline-block; margin-inline-end: 12px; font-weight: 750; }
+.queue-rows span { color: var(--muted); }
+#as-of-detail { padding: 12px 16px; border: 1px solid var(--rule); border-radius: 4px; background: var(--raise); overflow-wrap: anywhere; }
+#as-of-title { margin-top: 0; }
+#as-of-filing-days { padding-inline-start: 1.5rem; }
+@media (max-width: 480px) {
+  .queue-rows span { display: block; }
+}

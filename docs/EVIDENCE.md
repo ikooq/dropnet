@@ -15,13 +15,13 @@ repository root after `pip install -e .`.
 | Pre-registered forward test: lists frozen 2026-11-23; FTC files dated after 2026-11-19 through the 2026-12-08 cutoff ([runbook](prediction/RUNBOOK.md)) | `docs/prediction/` (`manifest.json`, hashes) | `python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze` |
 | 27 of 27 start days, lift ≥ 2.6×; bootstrap intervals; threshold sweep; ablations | `data/ftc/eval.json` (`robustness`) | `python -m dropnet ftc-robustness` |
 | Random-range control: 20.3% vs 4.4% | `data/ftc/eval.json` (`controls`) | `evaluate.controls(conn, "2026-11-02")` in `dropnet/ftc/evaluate.py` |
-| FCC cross-check: 49 of 50 largest ranges vs 9% random; against unflagged ranges with the same complaint and number counts in the same area code, 1.54× as often (1.43–1.67; 4,110 of 6,091 flagged ranges have such a twin) | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
+| FCC cross-check: 49 of 50 largest ranges vs 9% random. In the matched comparison, flagged ranges appear 1.54× as often (1.43–1.67). For 4,110 of 6,091 flagged ranges, controls match both the complaint-count and distinct-number-count bins, by area code or by state when no area-code match is available. | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
 | Hybrid search: 0.78 vs 0.29 precision at 10 on 14 descriptions | `data/ftc/search_eval.json` | `dropnet/ftc/semantic.py` (`evaluate`), needs `pip install -e .[semantic]` |
 | Range holders: flagged ranges per 100 ranges held, e.g. 21.2 for one carrier vs 1.0 for Verizon Wireless | `data/ftc/eval.json` (`carriers`) | `python -m dropnet ftc-numbering --eval-only` |
 | Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaints and area code | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
 | Real agent, 40 numbers, with and without the MCP tool | `data/ftc/live_agent_eval.json` | `python -m dropnet ftc-live-agent-eval` (calls the `claude` CLI) |
 | Blinded review of 30 ranges by one reviewer | [validation-study/EXPERT_REVIEW.md](validation-study/EXPERT_REVIEW.md) | protocol in [validation-study/PROTOCOL.md](validation-study/PROTOCOL.md) |
-| Seven-day review queues with equal budgets and exact complaint ties | [Recorded results](triage/results.json) | `python -m scripts.review_queue --check docs/triage/results.json` |
+| Seven-day review queues with equal budgets and exact complaint ties | [Recorded results](triage/results.json) and weekly queue exports | `python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage` |
 | Relate extension: 296,273 reports → 6,091 ranges in 33 s | — | `python -m dropnet relate-ext`, then `relate run dropnet-ftc --path data/ftc/raw -d graph` |
 
 Not evidence, kept as a record: the two review rounds in [independent-review/](independent-review/README.md) (see the
@@ -148,6 +148,12 @@ The earlier 302 vs. 270 example used Nov 2, followed candidates through the rema
 holder context break ties in distinct eligible numbers before total complaints. This replay uses a fixed
 horizon and lets holder context break only exact ties on both complaint counts.
 
+[Open the complete October 23 queue](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=holder).
+Choose either order and any budget to inspect or download every selected range, including both ranks and the
+holder's tie-break status. Each linked range shows the inputs to its position and complaints by filing day
+before the selected week. The queue uses the November 27 NANPA snapshot and holds later filing outcomes in
+the separate historical comparison.
+
 This is a retrospective replay on one FTC snapshot. A range can occupy a review place in consecutive weeks.
 The results describe queue yield on later unverified complaints, which can include spoofed caller IDs.
 Current NANPA assignments may differ from assignments on the filing dates. The replay does not measure how
@@ -156,7 +162,7 @@ quickly people work, the accuracy of fraud decisions, or impact on legitimate ca
 To reproduce with the checked-in graph:
 
 ```bash
-python -m scripts.review_queue --check docs/triage/results.json
+python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage
 ```
 
 ## Analyst pilot

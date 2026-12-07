@@ -141,7 +141,8 @@ The four weekly changes were 0, +14, +2 and −1. At 100 candidates per week the
 they were both 1,866. The public replay shows how many candidates enter or leave each queue and how many of
 each group were later flagged. It includes one example from each side, preferring a range flagged later and then
 choosing the highest rank in the queue where it qualified. The examples illustrate the changes and the totals
-include every swap. [Open the October 23 comparison](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500)
+include every swap. The examples flagged by the end of the replay link to their range graph in the full demo
+snapshot. The graph can include complaints filed after the selected week. [Open the October 23 comparison](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500)
 
 The earlier 302 vs. 270 example used Nov 2, followed candidates through the remaining snapshot, and let
 holder context break ties in distinct eligible numbers before total complaints. This replay uses a fixed

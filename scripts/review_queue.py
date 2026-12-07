@@ -89,6 +89,13 @@ def replay(snapshot: Path) -> dict:
                             "budgets": compare(candidates, later)})
             before = after
 
+    for window in windows:
+        for budget in window["budgets"]:
+            for field in ("incoming_example", "displaced_example"):
+                example = budget[field]
+                if example:
+                    example["has_flagged_graph"] = example["range"] in before
+
     with snapshot.open("rb") as file:
         digest = hashlib.sha256()
         for chunk in iter(lambda: file.read(1 << 20), b""):

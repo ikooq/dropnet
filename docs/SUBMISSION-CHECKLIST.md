@@ -49,7 +49,7 @@ browser walkthrough on Chromium, Firefox and WebKit.
 2. `docs/img/demo.gif` shows the 15-second walkthrough (number, its two holders, the range graph, a range
    sharing the holder's OCN, the carrier table)
 3. `docs/img/demo-check.png` shows the number check with the flag date, the prefix holder, the 1,000-block assignee and the
-   ranges sharing OCN 965H ("7 of 606 shown")
+   ranges sharing OCN 965H
 4. `docs/img/app-graph.png` shows a range linked to other flagged ranges through its holder.
 5. `docs/img/holders.png` shows the carrier ranking.
 6. `docs/img/demo-early.png` shows the 365-826 timeline.

@@ -16,7 +16,7 @@ def test_replay_study_has_the_same_range_assignments_in_both_tools():
         }
     assert baseline == {
         row["block"]: (row["ocn"], row["carrier"])
-        for row in graph["numbering"]["holders"] if row["block"] in flagged
+        for row in graph["numbering"]["holders"] if row["block"] in flagged and row["block"] in baseline
     }
 
     endpoints = {"771999", "689999"}  # Public practice case

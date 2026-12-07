@@ -14,7 +14,7 @@ const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == nu
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 21;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 22;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 const MIN_FLAG_NUMBERS = 5;
 const GRAPH_IDLE_MS = 30_000;
 const GRAPH_BUILD_LIMIT_MS = 120_000;
@@ -595,6 +595,24 @@ $("#range-form").addEventListener("submit", (event) => {
   openPool(`POOL-${match[1]}${match[2]}`, true);
 });
 
+function openSharedRange() {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const range = location.hash.startsWith("#range=") && fragment.get("range");
+  const back = $("#return-queue");
+  back.hidden = true;
+  if (!/^\d{6}$/.test(range)) return false;
+  const week = fragment.get("week"), budget = fragment.get("budget");
+  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week) && ["100", "500", "1000"].includes(budget)) {
+    back.href = `triage/#${new URLSearchParams({ week, budget })}`;
+    back.hidden = false;
+  }
+  $("#range-in").value = prefixOf(range);
+  lookupTrip = null;
+  updateReturnControls();
+  openPool(`POOL-${range}`, true);
+  return true;
+}
+
 async function openPool(id, focus = false) {
   const request = ++latestGraphRequest, status = $("#graph-status");
   const blk = id.replace("POOL-", "");
@@ -943,6 +961,7 @@ async function check(raw, example = false, focusResult = false) {
   if (!example) {
     lookupTrip = null;
     updateReturnControls();
+    $("#return-queue").hidden = true;
   }
   if (!/^[2-9]\d{9}$/.test(n)) {
     status.textContent = "Enter a 10-digit US or Canadian number, like 866-771-6581.";
@@ -1004,6 +1023,7 @@ $("#num-form").addEventListener("submit", (e) => { e.preventDefault(); check($("
 $("#try-example").addEventListener("click", () => check("7719990716", false, true));
 addEventListener("hashchange", () => {
   renderReplay();
+  if (openSharedRange()) return;
   const shared = sharedNumber();
   if (shared) check(shared);
 });
@@ -1115,6 +1135,7 @@ function boot() {
   connectGraph();
   renderCarriers();
   renderPrereg();
+  if (openSharedRange()) return;
   if (location.hash.startsWith("#review=")) {
     renderReplay();
     return;

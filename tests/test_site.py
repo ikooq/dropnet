@@ -76,6 +76,7 @@ def test_browser_graph_projection_preserves_the_graph_and_reduces_transfer(tmp_p
     full = json.loads(full_bytes)
     site.write_browser_graph(tmp_path / "graph.json", full)
     wire = site.SITE_DATA.with_name("graph-browser.json")
+    assert wire.stat().st_size < 1_040_000
     browser = json.loads(wire.read_bytes())
     assert browser == json.loads((tmp_path / wire.name).read_bytes())
     assert {k: v for k, v in browser.items() if k != "pools"} == {k: v for k, v in full.items() if k != "pools"}
@@ -143,7 +144,7 @@ def test_export_adds_numbering_walkthrough_below_top_cutoff(tmp_path):
 
 def test_public_graph_slice_contains_sample_holder_and_fits_size_budget():
     path = site.SITE_DATA
-    assert path.stat().st_size <= 2_786_668 + 200_000  # main before adding coverage and flag dates
+    assert path.stat().st_size <= 2_793_212 + 225_000  # pre-queue graph plus the linked review examples
     graph = json.loads(path.read_text(encoding="utf-8"))
     numbering = graph["numbering"]
     preview = path.with_name("numbering-preview.json")
@@ -180,9 +181,18 @@ def test_exported_flag_dates_and_ocn_coverage_match_the_full_snapshot():
     assignments = graph["numbering"]
     assert assignments["flagged_totals_by_ocn"]["965H"] == len(full) == 606
     assert assignments["flagged_totals_by_ocn"]["839J"] == 62
-    assert sum(h["ocn"] == "965H" for h in assignments["holders"]) == 7
+    assert sum(h["ocn"] == "965H" for h in assignments["holders"]) == 10
     with site.SITE_DATA.with_name("flagged-ranges-by-ocn.csv").open(encoding="utf-8", newline="") as csv_file:
         assert {r["range"] for r in csv.DictReader(csv_file) if r["ocn"] == "965H"} == {r["block"] for r in full}
+
+
+def test_review_queue_links_have_real_pools_in_the_browser_graph():
+    browser = json.loads(site.SITE_DATA.with_name("graph-browser.json").read_bytes())
+    pools = {pool["id"]: pool for pool in browser["pools"]}
+    linked = site.queue_graph_ids(site.QUEUE_REPLAY)
+    assert {"POOL-283202", "POOL-510370"} <= linked <= pools.keys()
+    assert "POOL-904533" not in linked
+    assert all(pools[pool]["flag_day"] and pools[pool]["nums"] for pool in linked)
 
 
 def test_public_holder_template_keeps_assignments_and_caution_together():

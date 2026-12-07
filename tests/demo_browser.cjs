@@ -31,7 +31,7 @@ async function checkNumber(page) {
 
 async function checkHolders(page) {
   await checkAssignments(page);
-  await page.locator("#lookup-numbering").getByText(/7 of 606 shown.*204 of 6,091 flagged ranges/).waitFor();
+  await page.locator("#lookup-numbering").getByText(/10 of 606 shown.*225 of 6,091 flagged ranges/).waitFor();
 }
 
 async function checkAssignments(page) {
@@ -54,7 +54,7 @@ async function checkHolderTraversal(page) {
   const row = page.locator("#q-out tr").filter({ hasText: "689999" });
   await row.getByText("FRACTEL, LLC", { exact: true }).waitFor();
   await row.getByText("ONVOY, LLC", { exact: true }).waitFor();
-  assert.equal(await page.locator("#q-out tbody tr").count(), 6);
+  assert.equal(await page.locator("#q-out tbody tr").count(), 9);
 }
 
 async function checkPath(page, steps) {
@@ -93,7 +93,7 @@ async function checkPath(page, steps) {
   steps.push("forward test");
   await page.locator("#q-text").fill("MATCH (b:Block) RETURN count(b) AS ranges");
   await page.locator("#q-go").click();
-  await page.locator("#q-out td").getByText("204", { exact: true }).waitFor();
+  await page.locator("#q-out td").getByText("225", { exact: true }).waitFor();
   steps.push("Cypher");
   assert.deepEqual(steps, fullPath);
 }

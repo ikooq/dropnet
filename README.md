@@ -46,7 +46,7 @@ The improvement over number-only rules comes from **including ranges**, not from
 3. **Run the traversal in Cypher.** Return to the number result, expand **The Cypher behind this**, and select **Run this traversal in Cypher**. Look for `689999` in the result.
 4. **Copy review summary.** The recipient can [verify the shared-holder relationship again](https://ikooq.github.io/dropnet/#review=771999.689999.965H) in Relate. The link contains two range prefixes and the claimed OCN.
 
-[Compare review queues](https://ikooq.github.io/dropnet/triage/) · [Inspect the evidence](docs/EVIDENCE.md)
+[Open the full review queue](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=holder) · [Compare historical results](https://ikooq.github.io/dropnet/triage/) · [Inspect the evidence](docs/EVIDENCE.md)
 
 ![Short walkthrough of Dropnet's browser demo](docs/img/demo.gif)
 
@@ -167,7 +167,7 @@ first):
 ```bash
 python -m dropnet ftc-eval          # the hold-out table
 python -m dropnet check-claims      # the numbers in README, EVIDENCE, the submission and the diagram match it
-python -m scripts.review_queue --check docs/triage/results.json
+python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage
 python -m pip install -e ".[dev]"   # required once before the tests: installs pytest
 python -m pytest
 ```

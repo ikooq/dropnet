@@ -42,4 +42,4 @@ jobs:
 
       - name: Reproduce the review queue replay
         if: matrix.python-version == '3.14'
-        run: python -m scripts.review_queue --check docs/triage/results.json
+        run: python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage

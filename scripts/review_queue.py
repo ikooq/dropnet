@@ -21,16 +21,20 @@ TOP_HOLDERS = 10
 MIN_HELD = 100
 
 
-def compare(candidates, later, budgets=BUDGETS):
-    """Candidates map prefixes to (eligible numbers, reports, leading-holder flag)."""
+def ranks_for(candidates):
     def complaint_key(block):
         numbers, reports, _ = candidates[block]
         return -numbers, -reports
 
     baseline = sorted(candidates, key=lambda b: (*complaint_key(b), b))
     graph = sorted(candidates, key=lambda b: (*complaint_key(b), -candidates[b][2], b))
-    baseline_rank = {block: rank for rank, block in enumerate(baseline, 1)}
-    graph_rank = {block: rank for rank, block in enumerate(graph, 1)}
+    return tuple({block: rank for rank, block in enumerate(order, 1)} for order in (baseline, graph))
+
+
+def compare(candidates, later, budgets=BUDGETS, *, ranks=None):
+    """Candidates map prefixes to (eligible numbers, reports, leading-holder flag)."""
+    baseline_rank, graph_rank = ranks if ranks is not None else ranks_for(candidates)
+    baseline, graph = list(baseline_rank), list(graph_rank)
 
     def example(changed, ranks):
         if not changed:
@@ -58,7 +62,38 @@ def compare(candidates, later, budgets=BUDGETS):
     return results
 
 
-def replay(snapshot: Path) -> dict:
+def queue_rows(candidates, ranks, holdings, flagged_counts, limit):
+    baseline, graph = ranks
+    result = []
+    for block, graph_rank in graph.items():
+        baseline_rank = baseline[block]
+        if min(baseline_rank, graph_rank) > limit:
+            continue
+        numbers, reports, leading = candidates[block]
+        holder, held = holdings[block]
+        result.append({
+            "range": block, "eligible_numbers": numbers, "reports": reports,
+            "complaints_rank": baseline_rank, "holder_rank": graph_rank,
+            "holder": holder, "holder_is_leading": leading,
+            "holder_flagged": flagged_counts[holder], "holder_ranges": held,
+        })
+    return result
+
+
+def add_filing_days(conn, queued, start):
+    by_range = {row["range"]: row for row in queued}
+    for row in queued:
+        row["filing_days"] = []
+    for filed in rows(conn, """
+        MATCH (b:Block)<-[:IN_BLOCK]-(n:Number)<-[:FROM_NUMBER]-(r:Report)
+        WHERE b.npa_nxx IN $blocks AND r.day < $start
+        WITH b.npa_nxx AS block, r.day AS day, count(r) AS reports
+        RETURN block, day, reports ORDER BY day
+    """, {"blocks": list(by_range), "start": start}):
+        by_range[filed["block"]]["filing_days"].append({"day": filed["day"], "reports": filed["reports"]})
+
+
+def replay(snapshot: Path, *, queues: dict | None = None) -> dict:
     def geographic(block):
         return block[:3] not in TOLL_FREE
 
@@ -84,9 +119,14 @@ def replay(snapshot: Path) -> dict:
             """, {"start": start}) if r["block"] in holdings and r["block"] not in before and geographic(r["block"])}
             after = {p["block"] for p in pool_campaigns(conn, until_day=end) if not p["toll_free"]}
             later = after - before
+            ranks = ranks_for(candidates)
+            if queues is not None:
+                queued = queue_rows(candidates, ranks, holdings, counts, max(BUDGETS))
+                add_filing_days(conn, queued, start)
+                queues[start] = {"start": start, "rows": queued}
             windows.append({"start": start, "end_exclusive": end, "candidates": len(candidates),
                             "candidates_flagged_later": len(candidates.keys() & later),
-                            "budgets": compare(candidates, later)})
+                            "budgets": compare(candidates, later, ranks=ranks)})
             before = after
 
     for window in windows:
@@ -111,8 +151,20 @@ def main():
     output_mode = parser.add_mutually_exclusive_group()
     output_mode.add_argument("--out", type=Path)
     output_mode.add_argument("--check", type=Path, metavar="RESULTS_JSON")
+    parser.add_argument("--queues", type=Path, metavar="DIRECTORY",
+                        help="also write or check the full as-of queues in this directory")
     args = parser.parse_args()
-    result = replay(args.snapshot)
+    queues = {} if args.queues is not None else None
+    result = replay(args.snapshot, queues=queues)
+    if queues is not None:
+        for start, queue in queues.items():
+            path = args.queues / f"queue-{start}.json"
+            content = json.dumps(queue, ensure_ascii=False, separators=(",", ":")) + "\n"
+            if args.check:
+                if not path.is_file() or path.read_text(encoding="utf-8") != content:
+                    parser.error(f"{path} differs from the as-of queue")
+            else:
+                path.write_text(content, encoding="utf-8", newline="\n")
     if args.check:
         if json.loads(args.check.read_text(encoding="utf-8")) != result:
             parser.error(f"{args.check} differs from the replay")

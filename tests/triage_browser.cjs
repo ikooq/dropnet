@@ -1,9 +1,92 @@
 // node tests/triage_browser.cjs http://127.0.0.1:8000/triage/ chromium,firefox,webkit
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
 const playwright = require("playwright");
 
 const data = require("../docs/triage/results.json");
 const [url, engines = "chromium"] = process.argv.slice(2);
+const displayRange = (range) => `${range.slice(0, 3)}-${range.slice(3)}`;
+
+async function checkQueue(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
+  });
+  try {
+    const comparison = new URL("#week=2026-10-23&budget=500", url);
+    await page.goto(comparison.href);
+    await page.getByRole("link", { name: "Open the full queue" }).press("Enter");
+    await page.getByText("Showing 1–25 of 500 ranked ranges.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#queue-rows li").count(), 25);
+    assert(await page.locator("#difference").isHidden());
+    assert.match(await page.locator("#queue-cutoff").innerText(), /filed before 2026-10-23.*November 27, 2026/);
+    const first = page.locator("#queue-rows li a").first();
+    const firstRange = (await first.innerText()).trim();
+    await first.press("Enter");
+    const title = page.getByRole("heading", { name: `Review range ${firstRange}` });
+    await title.waitFor();
+    assert(await title.evaluate((node) => node === document.activeElement));
+    assert.match(page.url(), /&range=\d{6}$/);
+    const detail = new URL(page.url());
+    await page.reload();
+    await title.waitFor();
+    assert.match(await page.locator("#as-of-ranks").innerText(), /Rank \d+ with complaints only, or 1 with the holder tie-break/);
+    const priorDays = await page.locator("#as-of-filing-days li").allTextContents();
+    assert(priorDays.length > 0 && priorDays.every((entry) => entry.slice(0, 10) < "2026-10-23"));
+    await page.getByRole("link", { name: "Back to the queue" }).press("Enter");
+    await title.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.querySelector("#queue-rows a") === document.activeElement);
+    await page.getByRole("link", { name: "Next 25" }).press("Enter");
+    await page.getByText("Showing 26–50 of 500 ranked ranges.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#queue-rows").getAttribute("start"), "26");
+    const lastPage = new URL(detail.href);
+    const last = new URLSearchParams(lastPage.hash.slice(1));
+    last.delete("range");
+    last.set("page", "20");
+    lastPage.hash = String(last);
+    await page.goto(lastPage.href);
+    await page.getByText("Showing 476–500 of 500 ranked ranges.", { exact: true }).waitFor();
+    assert(await page.getByRole("link", { name: "Next 25" }).isHidden());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+
+    const queueData = require("../docs/triage/queue-2026-10-23.json");
+    const holderRanks = queueData.rows.filter((row) => row.holder_rank <= 500).sort((a, b) => a.holder_rank - b.holder_rank);
+    assert.equal(await page.locator("#queue-rows li a").last().innerText(), displayRange(holderRanks.at(-1).range));
+    const exportQueue = page.getByRole("button", { name: "Download queue CSV" });
+    const [download] = await Promise.all([page.waitForEvent("download"), exportQueue.click()]);
+    assert.equal(download.suggestedFilename(), "dropnet-queue-2026-10-23-500-holder.csv");
+    const csv = (await fs.readFile(await download.path(), "utf8")).trim().split(/\r?\n/);
+    assert.equal(csv.length, 501);
+    assert.match(csv[0], /cutoff_exclusive,review_url$/);
+    assert(!csv[0].includes("flagged_later"));
+    assert(csv[1].startsWith(`"1","${displayRange(holderRanks[0].range)}",`));
+    assert(csv.at(-1).startsWith(`"500","${displayRange(holderRanks.at(-1).range)}",`));
+    assert(csv.at(-1).includes(`&page=20&range=${holderRanks.at(-1).range}`));
+
+    await page.getByLabel("Rank by").selectOption("complaints");
+    await page.getByLabel("Ranges to review").selectOption("100");
+    await page.getByText("Showing 1–25 of 100 ranked ranges.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#queue-rows li a").first().innerText(),
+      displayRange(queueData.rows.find((row) => row.complaints_rank === 1).range));
+    assert.match(await page.locator("#queue-rows li").first().innerText(), /range code breaks exact ties/);
+    await page.getByRole("link", { name: "Historical comparison" }).press("Enter");
+    await page.getByRole("heading", { name: "Historical comparison" }).waitFor();
+    assert.equal(await page.getByLabel("Ranges to review").inputValue(), "100");
+    assert(await page.locator("#full-queue").isHidden());
+    await page.goto(new URL("#week=2026-10-23&budget=500&view=queue&order=complaints&range=283202", url).href);
+    await page.getByRole("heading", { name: "Review range 283-202" }).waitFor();
+    assert.match(await page.locator("#as-of-ranks").innerText(), /Rank 402 with complaints only, or 501 with the holder tie-break/);
+    assert(await page.locator("#queue-rows").getByRole("link", { name: "Review range 283-202" }).isVisible());
+    await page.goto(new URL("#week=2026-10-23&budget=500&view=queue&order=holder&range=283202", url).href);
+    await page.getByText(/That range is outside this queue/).waitFor();
+    assert(await page.locator("#as-of-detail").isHidden());
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
 
 async function checkReplay(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -98,7 +181,8 @@ async function checkReplay(browser, width) {
     try {
       for (const width of [375, 1440]) {
         await checkReplay(browser, width);
-        console.log(`${engine} ${width}px: all windows and budgets passed`);
+        await checkQueue(browser, width);
+        console.log(`${engine} ${width}px: historical comparison and ranked queue passed`);
       }
     } finally {
       await browser.close();

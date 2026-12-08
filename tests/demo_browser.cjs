@@ -699,6 +699,10 @@ async function run(browser, engine, profile, injected) {
     if (!injected) assert.deepEqual(console, mode === "cold-range"
       ? console.filter((line) => /ERR_ABORTED|ERR_FAILED/.test(line)) : []);
     if (mode === "walkthrough") assert.deepEqual(requestFailures, []);
+    if (["path", "walkthrough"].includes(mode)) {
+      assert.deepEqual(requests.filter((request) => /\/prediction\/result-2026-12-08\.json(?:\?|$)/.test(request)),
+        [], "An unpublished forward result was requested");
+    }
     if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
     if (sameOriginOnly) assert.deepEqual(requests.filter((request) => foreign(new URL(request))), []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);

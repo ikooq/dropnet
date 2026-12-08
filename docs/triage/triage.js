@@ -75,6 +75,13 @@ function renderCase(row, week, budget, order, rank, url) {
     : "This range had the same rank in both orders.";
   byId("as-of-ranks").textContent =
     `Rank ${fmt.format(row.complaints_rank)} with complaints only, or ${fmt.format(row.holder_rank)} with the holder tie-break. ${difference} ${criteria}`;
+  const pair = week === "2026-10-23" && budget === 500
+    ? { "283202": "510370", "510370": "283202" }[row.range] : null;
+  byId("as-of-pair").hidden = !pair;
+  if (pair) {
+    byId("as-of-pair").textContent = `Compare ${displayRange(pair)} at the same budget`;
+    byId("as-of-pair").href = queuesHash(week, budget, order, undefined, pair);
+  }
   byId("as-of-filing-days").replaceChildren(...(row.filing_days ?? []).map(({ day, reports }) => {
     const item = document.createElement("li");
     item.textContent = `${day}: ${fmt.format(reports)} ${reports === 1 ? "complaint" : "complaints"}`;
@@ -105,7 +112,7 @@ function renderExamples(row, week, budget) {
 }
 
 async function showReplay() {
-  const response = await fetch("results.json?v=3");
+  const response = await fetch("results.json?v=4");
   if (!response.ok) throw new Error("Replay data unavailable");
   const { windows, top_holders: topHolders, min_held: minimumHeld } = await response.json();
   const weekSelect = byId("window");
@@ -129,6 +136,10 @@ async function showReplay() {
       meter.max = row.reviewed;
       meter.value = hits;
     }
+    const expected = row.random_tie_expected.numerator / row.random_tie_expected.denominator;
+    byId("random-tie").textContent = `${expected.toFixed(2)} expected of ${fmt.format(row.reviewed)}`;
+    byId("random-tie-meter").max = row.reviewed;
+    byId("random-tie-meter").value = expected;
     const change = row.with_holder - row.complaints_only;
     const effect = change ? `${Math.abs(change)} ${change > 0 ? "more" : "fewer"} ranges flagged later` : "Same number of ranges flagged later";
     byId("difference").textContent = `${effect}. The holder changed ${row.replaced} of the ${fmt.format(row.reviewed)} places in the queue. ${row.added_flagged_later} incoming and ${row.displaced_flagged_later} outgoing ranges were flagged later.`;
@@ -137,7 +148,8 @@ async function showReplay() {
     byId("all-weeks").replaceChildren(...windows.map((entry) => {
       const result = selected(entry);
       const item = document.createElement("li");
-      item.textContent = `${weekLabel(entry)} · ${result.complaints_only} with complaints alone, ${result.with_holder} with the holder tie-break`;
+      const expected = result.random_tie_expected.numerator / result.random_tie_expected.denominator;
+      item.textContent = `${weekLabel(entry)} · ${result.complaints_only} with complaints alone, ${result.with_holder} with the holder tie-break, ${expected.toFixed(2)} expected with random exact ties`;
       return item;
     }));
   }

@@ -31,6 +31,26 @@ def ranks_for(candidates):
     return tuple({block: rank for rank, block in enumerate(order, 1)} for order in (baseline, graph))
 
 
+def random_tie_expected(candidates, later, budget):
+    """Exact expected later flags when only exact complaint ties are randomized.
+
+    The outcome is used to score a completed queue, never to order it.
+    """
+    ties = {}
+    for block, (numbers, reports, _) in candidates.items():
+        ties.setdefault((numbers, reports), []).append(block)
+    remaining = min(budget, len(candidates))
+    expected = Fraction()
+    for key in sorted(ties, reverse=True):
+        group = ties[key]
+        selected = min(remaining, len(group))
+        expected += Fraction(selected * len(later.intersection(group)), len(group))
+        remaining -= selected
+        if not remaining:
+            break
+    return expected
+
+
 def compare(candidates, later, budgets=BUDGETS, *, ranks=None):
     """Candidates map prefixes to (eligible numbers, reports, leading-holder flag)."""
     baseline_rank, graph_rank = ranks if ranks is not None else ranks_for(candidates)
@@ -49,10 +69,13 @@ def compare(candidates, later, budgets=BUDGETS, *, ranks=None):
     for budget in budgets:
         left, right = set(baseline[:budget]), set(graph[:budget])
         added, displaced = right - left, left - right
+        random_expected = random_tie_expected(candidates, later, budget)
         results.append({
             "reviewed": len(left),
             "complaints_only": len(left & later),
             "with_holder": len(right & later),
+            "random_tie_expected": {"numerator": random_expected.numerator,
+                                    "denominator": random_expected.denominator},
             "replaced": len(added),
             "added_flagged_later": len(added & later),
             "displaced_flagged_later": len(displaced & later),

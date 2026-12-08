@@ -15,6 +15,10 @@
           "reviewed": 100,
           "complaints_only": 80,
           "with_holder": 81,
+          "random_tie_expected": {
+            "numerator": 2325,
+            "denominator": 29
+          },
           "replaced": 4,
           "added_flagged_later": 4,
           "displaced_flagged_later": 3,
@@ -41,6 +45,10 @@
           "reviewed": 500,
           "complaints_only": 335,
           "with_holder": 335,
+          "random_tie_expected": {
+            "numerator": 4675,
+            "denominator": 14
+          },
           "replaced": 1,
           "added_flagged_later": 0,
           "displaced_flagged_later": 0,
@@ -67,6 +75,10 @@
           "reviewed": 1000,
           "complaints_only": 551,
           "with_holder": 553,
+          "random_tie_expected": {
+            "numerator": 47573,
+            "denominator": 87
+          },
           "replaced": 9,
           "added_flagged_later": 5,
           "displaced_flagged_later": 3,
@@ -101,6 +113,10 @@
           "reviewed": 100,
           "complaints_only": 58,
           "with_holder": 59,
+          "random_tie_expected": {
+            "numerator": 3986,
+            "denominator": 69
+          },
           "replaced": 5,
           "added_flagged_later": 4,
           "displaced_flagged_later": 3,
@@ -127,6 +143,10 @@
           "reviewed": 500,
           "complaints_only": 268,
           "with_holder": 282,
+          "random_tie_expected": {
+            "numerator": 140346,
+            "denominator": 515
+          },
           "replaced": 78,
           "added_flagged_later": 53,
           "displaced_flagged_later": 39,
@@ -153,6 +173,10 @@
           "reviewed": 1000,
           "complaints_only": 485,
           "with_holder": 485,
+          "random_tie_expected": {
+            "numerator": 487,
+            "denominator": 1
+          },
           "replaced": 7,
           "added_flagged_later": 1,
           "displaced_flagged_later": 1,
@@ -187,6 +211,10 @@
           "reviewed": 100,
           "complaints_only": 47,
           "with_holder": 47,
+          "random_tie_expected": {
+            "numerator": 1611,
+            "denominator": 34
+          },
           "replaced": 6,
           "added_flagged_later": 3,
           "displaced_flagged_later": 3,
@@ -213,6 +241,10 @@
           "reviewed": 500,
           "complaints_only": 219,
           "with_holder": 221,
+          "random_tie_expected": {
+            "numerator": 72381,
+            "denominator": 325
+          },
           "replaced": 23,
           "added_flagged_later": 12,
           "displaced_flagged_later": 10,
@@ -239,6 +271,10 @@
           "reviewed": 1000,
           "complaints_only": 449,
           "with_holder": 442,
+          "random_tie_expected": {
+            "numerator": 305378,
+            "denominator": 685
+          },
           "replaced": 62,
           "added_flagged_later": 29,
           "displaced_flagged_later": 36,
@@ -273,6 +309,10 @@
           "reviewed": 100,
           "complaints_only": 33,
           "with_holder": 33,
+          "random_tie_expected": {
+            "numerator": 33,
+            "denominator": 1
+          },
           "replaced": 0,
           "added_flagged_later": 0,
           "displaced_flagged_later": 0,
@@ -283,6 +323,10 @@
           "reviewed": 500,
           "complaints_only": 182,
           "with_holder": 181,
+          "random_tie_expected": {
+            "numerator": 908,
+            "denominator": 5
+          },
           "replaced": 24,
           "added_flagged_later": 9,
           "displaced_flagged_later": 10,
@@ -309,6 +353,10 @@
           "reviewed": 1000,
           "complaints_only": 381,
           "with_holder": 386,
+          "random_tie_expected": {
+            "numerator": 293763,
+            "denominator": 773
+          },
           "replaced": 76,
           "added_flagged_later": 32,
           "displaced_flagged_later": 27,

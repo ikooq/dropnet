@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
-from scripts.review_queue import compare, queue_rows, ranks_for
+from fractions import Fraction
+
+from scripts.review_queue import compare, queue_rows, random_tie_expected, ranks_for
 
 
 TRIAGE = Path(__file__).resolve().parents[1] / "docs/triage"
@@ -15,6 +17,7 @@ def test_holder_breaks_only_exact_complaint_ties():
     results = compare(candidates, {"100000", "100003", "100004"}, budgets=(1, 2, 5))
     assert results[0]["replaced"] == 0  # more reports outrank carrier context
     assert results[1] == {"reviewed": 2, "complaints_only": 1, "with_holder": 1,
+                          "random_tie_expected": {"numerator": 1, "denominator": 1},
                           "replaced": 1, "added_flagged_later": 1, "displaced_flagged_later": 1,
                           "incoming_example": {"range": "100003", "eligible_numbers_before": 4,
                                                "reports_before": 4, "complaints_rank": 3,
@@ -23,6 +26,23 @@ def test_holder_breaks_only_exact_complaint_ties():
                                                 "reports_before": 4, "complaints_rank": 2,
                                                 "holder_rank": 3, "flagged_later": True}}
     assert results[2]["complaints_only"] == results[2]["with_holder"] == 3
+
+
+def test_random_tie_baseline_is_exact_at_boundary_and_ignores_holder_priority():
+    candidates = {
+        "100001": (4, 5, False),
+        "100002": (4, 4, True),
+        "100003": (4, 4, False),
+        "100004": (4, 4, False),
+        "100005": (3, 20, True),
+    }
+    later = {"100001", "100002", "100004", "100005"}
+    assert random_tie_expected(candidates, later, 2) == Fraction(5, 3)
+    assert random_tie_expected(candidates, later, 4) == 3
+    assert random_tie_expected(candidates, later, 5) == 4
+    assert compare(candidates, later, budgets=(2,))[0]["random_tie_expected"] == {
+        "numerator": 5, "denominator": 3,
+    }
 
 
 def test_published_queue_keeps_the_same_budget_and_accounts_for_swaps():
@@ -35,6 +55,9 @@ def test_published_queue_keeps_the_same_budget_and_accounts_for_swaps():
             assert row["with_holder"] - row["complaints_only"] == (
                 row["added_flagged_later"] - row["displaced_flagged_later"]
             )
+            expected = row["random_tie_expected"]
+            assert expected["denominator"] > 0
+            assert 0 <= Fraction(expected["numerator"], expected["denominator"]) <= row["reviewed"]
             incoming, displaced = row["incoming_example"], row["displaced_example"]
             if not row["replaced"]:
                 assert incoming is displaced is None
@@ -44,6 +67,20 @@ def test_published_queue_keeps_the_same_budget_and_accounts_for_swaps():
             assert displaced["complaints_rank"] <= row["reviewed"] < displaced["holder_rank"]
             assert incoming["flagged_later"] is bool(row["added_flagged_later"])
             assert displaced["flagged_later"] is bool(row["displaced_flagged_later"])
+
+
+def test_published_random_control_and_claims_agree():
+    root = TRIAGE.parents[1]
+    data = json.loads((TRIAGE / "results.json").read_text(encoding="utf-8"))
+    at_500 = [next(row for row in week["budgets"] if row["reviewed"] == 500)
+              for week in data["windows"]]
+    expected = sum((Fraction(row["random_tie_expected"]["numerator"],
+                             row["random_tie_expected"]["denominator"]) for row in at_500), Fraction())
+    assert f"{float(expected):,.2f}" == "1,010.76"
+    assert sum(row["with_holder"] for row in at_500) == 1019
+    assert sum(row["complaints_only"] for row in at_500) == 1004
+    for name in ("README.md", "docs/EVIDENCE.md", "docs/devpost.md"):
+        assert "1,010.76" in (root / name).read_text(encoding="utf-8")
 
 
 def test_as_of_queue_keeps_both_sides_of_the_cutoff_and_only_prior_features():

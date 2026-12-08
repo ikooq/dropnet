@@ -89,6 +89,12 @@ async function checkQueue(browser, width) {
     assert.match(page.url(), /order=holder&range=283202$/);
     assert.equal(await page.locator("#queue-rows").getAttribute("start"), "476");
     assert.equal(await page.locator("#queue-rows").getByRole("link", { name: "Review range 283-202" }).count(), 0);
+    await page.getByRole("link", { name: "Compare 510-370 at the same budget" }).press("Enter");
+    await page.getByRole("heading", { name: "Review range 510-370" }).waitFor();
+    assert.equal(await page.getByLabel("Ranges to review").inputValue(), "500");
+    assert.equal(await page.getByLabel("Rank by").inputValue(), "holder");
+    await page.getByRole("link", { name: "Compare 283-202 at the same budget" }).press("Enter");
+    await outside.waitFor();
     await page.reload();
     await outside.waitFor();
     await page.getByLabel("Ranges to review").selectOption("1000");
@@ -128,6 +134,8 @@ async function checkReplay(browser, width) {
         const of = ` of ${fmt.format(row.reviewed)}`;
         assert.equal(await page.locator("#baseline").innerText(), fmt.format(row.complaints_only) + of);
         assert.equal(await page.locator("#holder").innerText(), fmt.format(row.with_holder) + of);
+        const expected = row.random_tie_expected.numerator / row.random_tie_expected.denominator;
+        assert.equal(await page.locator("#random-tie").innerText(), `${expected.toFixed(2)} expected${of}`);
         const delta = row.with_holder - row.complaints_only;
         const direction = delta > 0 ? "more" : "fewer";
         const text = await page.locator("#difference").innerText();

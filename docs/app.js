@@ -15,6 +15,8 @@ const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Me
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
 const DATA_V = 22;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+// Set this URL in the same release that publishes the verified, complete result.
+const PUBLISHED_PREDICTION_RESULT = null;
 const MIN_FLAG_NUMBERS = 5;
 const GRAPH_IDLE_MS = 30_000;
 const GRAPH_BUILD_LIMIT_MS = 120_000;
@@ -262,7 +264,7 @@ async function renderPrereg() {
   const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const m = await get("prediction/manifest.json?v=" + DATA_V);
   if (!m) return;
-  const res = Date.now() >= Date.parse("2026-12-08T00:00:00Z") ? await get("prediction/result-2026-12-08.json?v=" + DATA_V) : null;
+  const res = PUBLISHED_PREDICTION_RESULT ? await get(PUBLISHED_PREDICTION_RESULT) : null;
   const fr = m.frozen, tr = m.training, toll = fr.ranges - fr.geographic_ranges;
   $("#prereg-lede").textContent = `Dropnet froze its lists and recorded the test and pass marks on ${day(m.frozen_on, true)}.
     The primary filing window starts after the training cutoff on ${day(tr.last_filing_day)} and includes some dates before
@@ -285,12 +287,12 @@ async function renderPrereg() {
       seen !== null && pct(seen), (v) => v >= 0.1],
   ];
   $("#prereg-tests").innerHTML = tests.map(([t, v, shown, pass]) => {
-    const st = v === null || v === undefined ? ["pending", "Scored Dec 8"] : pass(v) ? ["pass", `Passed: ${shown}`] : ["fail", `Failed: ${shown}`];
+    const st = v === null || v === undefined ? ["pending", "Awaiting verified result"] : pass(v) ? ["pass", `Passed: ${shown}`] : ["fail", `Failed: ${shown}`];
     return `<li><span>${esc(t)}</span><b class="status ${st[0]}">${esc(st[1])}</b></li>`;
   }).join("");
   $("#prereg-proof").innerHTML = `SHA-256 of the frozen range list: <code>${fr.ranges_sha256.slice(0, 16)}…</code>
     <a href="https://github.com/ikooq/dropnet/tree/main/docs/prediction" target="_blank" rel="noopener">Lists, hashes and protocol</a>.
-    The result is published whatever it is.`;
+    ${res ? "The result is published, including any failed hypotheses." : "The result will be published after the Dec 8 file window closes and inputs are verified."}`;
   $("#prereg").hidden = false;
   scrollToSection("prereg");
 }

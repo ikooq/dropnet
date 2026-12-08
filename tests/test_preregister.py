@@ -72,7 +72,8 @@ def test_check_computes_the_hypotheses_and_marks_a_dry_run(tmp_path):
     h = {x["id"]: x for x in r["hypotheses"]}
     assert h["H1"]["value"] == 2.0 and h["H1"]["passed"] is True       # 2 of 3 vs 1 of 3: exactly 2x passes
     assert h["H3"]["value"] == 0.5 and h["H3"]["passed"] is True       # 1 of 2 never-seen numbers in a frozen range
-    assert pre.check(pred, test, today="2026-12-08")["complete"] is True
+    assert pre.check(pred, test, today="2026-12-08")["complete"] is False
+    assert pre.check(pred, test, today="2026-12-09")["complete"] is True
 
 
 def test_check_ignores_files_after_the_fixed_date(tmp_path):
@@ -84,7 +85,7 @@ def test_check_ignores_files_after_the_fixed_date(tmp_path):
 
 def test_dry_run_cannot_write_into_the_prediction_folder(tmp_path):
     pred, test = frozen_example(tmp_path)
-    dry = pre.check(pred, test, today="2026-11-28")
+    dry = pre.check(pred, test, today="2026-12-08")
     with pytest.raises(SystemExit, match="refusing"):
         pre.write_outputs(dry, pred, pred)
     assert not list(pred.glob("result-*"))
@@ -96,7 +97,7 @@ def test_dry_run_cannot_write_into_the_prediction_folder(tmp_path):
 def test_complete_run_writes_the_file_the_site_reads(tmp_path):
     import json
     pred, test = frozen_example(tmp_path)
-    final = pre.check(pred, test, today="2026-12-08")
+    final = pre.check(pred, test, today="2026-12-09")
     result_file, report_file = pre.write_outputs(final, pred, pred)
     data = json.loads(result_file.read_text(encoding="utf-8"))
     # docs/app.js reads these fields from prediction/result-2026-12-08.json

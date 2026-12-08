@@ -83,6 +83,10 @@ complaints already there. In a fixed seven-day replay across four weeks, adding 
 places per week** yielded **1,019 later flags vs. 1,004** with complaints alone. The weekly changes were 0, +14, +2
 and −1. At 1,000 places per week, both queues yielded 1,866. [Try the replay](https://ikooq.github.io/dropnet/triage/)
 
+As a control for the holder tie-break itself, random ordering within exact ties would yield **1,010.76** later flags
+in expectation at 500 places per week, compared with 1,019 for the holder order. This is an historical comparison
+of overlapping review places, not a measured gain in analyst speed or accuracy. [All 12 comparisons](docs/EVIDENCE.md#review-budget-replay)
+
 A range or a holder is a lead for a person to check, not proof: complaints are unverified, caller ID can be faked, and
 numbers can be ported. Dropnet never blocks anything.
 

@@ -144,6 +144,36 @@ choosing the highest rank in the queue where it qualified. The examples illustra
 include every swap. The examples flagged by the end of the replay link to their range graph in the full demo
 snapshot. The graph can include complaints filed after the selected week. [Open the October 23 comparison](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500)
 
+To isolate the tie-break, a third control randomizes order **only among candidates tied on both earlier eligible
+numbers and earlier complaint counts**. Its result is the exact expectation, not one sampled shuffle: every group
+fully inside the budget contributes all its later flags, and at the boundary the remaining places contribute their
+fraction of the group's later flags. Later flags never set the order. The table gives all 12 preselected
+week-by-budget comparisons; decimals are expected counts rather than observed ranges.
+
+| Week starting | Places | Complaints, prefix tie-break | Holder tie-break | Random exact ties, expected |
+|---|---:|---:|---:|---:|
+| Oct 16 | 100 | 80 | 81 | 80.17 |
+| Oct 23 | 100 | 58 | 59 | 57.77 |
+| Oct 30 | 100 | 47 | 47 | 47.38 |
+| Nov 6 | 100 | 33 | 33 | 33.00 |
+| Oct 16 | 500 | 335 | 335 | 333.93 |
+| Oct 23 | 500 | 268 | 282 | 272.52 |
+| Oct 30 | 500 | 219 | 221 | 222.71 |
+| Nov 6 | 500 | 182 | 181 | 181.60 |
+| Oct 16 | 1,000 | 551 | 553 | 546.82 |
+| Oct 23 | 1,000 | 485 | 485 | 487.00 |
+| Oct 30 | 1,000 | 449 | 442 | 445.81 |
+| Nov 6 | 1,000 | 381 | 386 | 380.03 |
+| Sum, overlapping weeks | 100/week | 218 | 220 | 218.32 |
+| Sum, overlapping weeks | 500/week | 1,004 | 1,019 | 1,010.76 |
+| Sum, overlapping weeks | 1,000/week | 1,866 | 1,866 | 1,859.65 |
+
+At 500 places, the holder order exceeds this random-tie expectation by 8.24 later flags across the four weeks.
+One week is worse than both controls. The same range can appear in multiple weeks, so sums are review-place
+counts, not independent cases or evidence of a measured human benefit. The November 27 NANPA holder snapshot is
+later than all four replay weeks. This controls only the ordering of exact ties, not that historical assignment
+mismatch or unobserved legitimate calls.
+
 The earlier 302 vs. 270 example used Nov 2, followed candidates through the remaining snapshot, and let
 holder context break ties in distinct eligible numbers before total complaints. This replay uses a fixed
 horizon and lets holder context break only exact ties on both complaint counts.

@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23cf2e1d'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="triage.css?v=2">
-  <script defer src="triage.js?v=5"></script>
+  <script defer src="triage.js?v=6"></script>
 </head>
 <body>
   <header class="top"><a href="../">Dropnet</a><a href="https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay">Method and limits</a></header>
@@ -36,7 +36,9 @@
           <div class="metrics" aria-label="Ranges flagged during the selected week">
             <div><span>Complaints only</span><strong id="baseline"></strong><meter id="baseline-meter" aria-label="Complaints only"></meter></div>
             <div><span>With holder tie-break</span><strong id="holder"></strong><meter id="holder-meter" aria-label="With holder tie-break"></meter></div>
+            <div><span>Random within exact ties, expected</span><strong id="random-tie"></strong><meter id="random-tie-meter" aria-label="Random within exact ties, expected"></meter></div>
           </div>
+          <p class="quiet">The random figure is an exact expectation, not a sampled run. Only ranges tied on both earlier eligible numbers and earlier complaints are randomized. Later flags score the queues; they do not set their order.</p>
           <p id="difference" role="status"></p>
           <section aria-labelledby="examples-title">
             <h2 id="examples-title">Which ranges changed places?</h2>
@@ -62,6 +64,7 @@
             <p id="as-of-complaints"></p>
             <p id="as-of-holder"></p>
             <p id="as-of-ranks"></p>
+            <p><a id="as-of-pair" hidden></a></p>
             <h4 id="filing-days-title">Earlier complaints by filing day</h4>
             <ul id="as-of-filing-days" aria-labelledby="filing-days-title"></ul>
             <p><a id="as-of-back" href="#view=queue">Back to the queue</a></p>

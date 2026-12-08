@@ -1,7 +1,7 @@
 # Runbook: scoring the pre-registered forward test
 
 The lists in this folder were frozen on 2026-11-23. The test set is fixed in [README.md](README.md): every FTC daily
-file dated after 2026-11-19 and available on **2026-12-08**. Run these steps on 2026-12-08 or later, and before about
+file dated after 2026-11-19 and available on **2026-12-08**. Run these steps after December 8 closes in US Eastern time, and before about
 2026-12-31: the FTC page lists only the last ~25 business days, so later the first test files drop off it.
 
 ## Timetable for the December 8 FTC snapshot
@@ -62,11 +62,12 @@ python scripts/preregister.py check --prediction docs/prediction --test-dir data
 
 It writes:
 
-- `docs/prediction/result-2026-12-08.json`: the scores and the three hypotheses with `passed: true/false`. The browser
-  demo reads this file from 2026-12-08 and shows each hypothesis as passed or failed. No site change is needed.
+- `docs/prediction/result-2026-12-08.json`: the scores and the three hypotheses with `passed: true/false`. In the same
+  release, set `PUBLISHED_PREDICTION_RESULT` in `docs/app.js` to `prediction/result-2026-12-08.json?v=<new version>`.
+  The browser reads the file only after this explicit publication step.
 - `docs/prediction/REPORT-2026-12-08.md`: the same as a short table.
 
-Before 2026-12-08 the script marks the result `"complete": false` and refuses to write into `docs/prediction`, so a
+Until December 8 closes in US Eastern time the script marks the result `"complete": false` and refuses to write into `docs/prediction`, so a
 partial count cannot be published by mistake.
 
 ## 4. Update the texts, whatever the outcome

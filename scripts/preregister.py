@@ -8,15 +8,15 @@ check:  score those frozen lists, unchanged, on FTC files dated after the last t
     python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze --out-dir docs/prediction
 
 check scores only files dated after the last training file and up to AVAILABLE_ON, the date fixed in
-docs/prediction/README.md. Run before that date it is a dry run: the result says "complete": false, and it refuses to
-write into docs/prediction, so a partial count can never be published as the pre-registered result.
+docs/prediction/README.md. Until that date has closed in US Eastern time it is a dry run: the result says
+"complete": false, and it refuses to write into docs/prediction.
 """
 import argparse
 import gzip
 import hashlib
 import json
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dropnet.ftc.parse import TOLL_FREE, read_reports
@@ -139,7 +139,9 @@ def hypotheses(filed: dict, called: dict) -> list[dict]:
 def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
     m, numbers, every, geo, known = _load(pred)
     last_file, last_day = m["training"]["last_file"], m["training"]["last_filing_day"]
-    today = today or date.today().isoformat()
+    # The fixed Dec 8 cutoff falls in Eastern Standard Time (UTC-5).
+    # A fixed offset keeps the release gate working on Windows without tzdata.
+    today = today or datetime.now(timezone(timedelta(hours=-5))).date().isoformat()
     paths = sorted((p for p in test_dir.glob("*.csv.gz") if last_file < _file_day(p) <= AVAILABLE_ON), key=_file_day)
     if not paths:
         raise SystemExit(f"No FTC files dated after {last_file} and up to {AVAILABLE_ON} in {test_dir}")
@@ -159,7 +161,7 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
     # they hold the pre-registered set: complaints filed (or called) after the training cutoff, last_filing_day.
     return {"prediction_frozen_on": m["frozen_on"], "training_cutoff": last_day,
             "available_on": AVAILABLE_ON, "checked_on": today,
-            "complete": today >= AVAILABLE_ON,
+            "complete": today > AVAILABLE_ON,
             "test_files": [p.name for p in paths],
             "test_filing_days": dict(sorted(Counter(r.created_day for r in later).items())),
             "filed_after_freeze": filed_score,
@@ -184,8 +186,8 @@ def report(result: dict) -> str:
     first, last = _file_day(Path(result["test_files"][0])), _file_day(Path(result["test_files"][-1]))
     lines = ["# Pre-registered forward test: result", ""]
     if not result["complete"]:
-        lines += [f"**Dry run, not the pre-registered result:** checked on {result['checked_on']}, before the test set "
-                  f"is complete on {result['available_on']}.", ""]
+        lines += [f"**Dry run, not the pre-registered result:** checked on {result['checked_on']}, before "
+                  f"{result['available_on']} closed in US Eastern time.", ""]
     lines += [f"Lists frozen on {result['prediction_frozen_on']}, scored unchanged on {len(result['test_files'])} FTC "
               f"daily files ({first} to {last}).", "",
               "| Complaints | Count | Numbers only | Numbers + geographic ranges | Lift |", "|---|---:|---:|---:|---:|"]
@@ -212,7 +214,7 @@ def write_outputs(result: dict, out_dir: Path, prediction_dir: Path) -> list[Pat
     """Write result-<day>.json (the file the site reads) and REPORT-<day>.md. A dry run may not write into the
     prediction folder: only a complete run can become the published result."""
     if not result["complete"] and out_dir.resolve() == prediction_dir.resolve():
-        raise SystemExit(f"Dry run before {result['available_on']}: refusing to write into {prediction_dir}. "
+        raise SystemExit(f"Dry run before {result['available_on']} closed in US Eastern time: refusing to write into {prediction_dir}. "
                          "Use another --out-dir.")
     out_dir.mkdir(parents=True, exist_ok=True)
     data = {k: v for k, v in result.items() if not k.endswith("sha256")}

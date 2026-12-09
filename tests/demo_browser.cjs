@@ -566,12 +566,25 @@ async function checkRecovery(page, context, steps) {
   try {
     await Promise.all([
       context.waitForEvent("request", { predicate: (request) => browserGraph.test(request.url()), timeout }),
-      page.goto(new URL("#n=7719990716", url).href, { waitUntil: "domcontentloaded" }),
+      page.goto(url, { waitUntil: "domcontentloaded" }),
     ]);
+    const preview = page.locator("#range-preview");
+    await preview.getByRole("heading", { name: "Example range connection" }).waitFor();
+    assert.match(await preview.innerText(), /771-999[\s\S]*FRACTEL, LLC · 965H[\s\S]*689-999[\s\S]*does not identify the caller/);
+    assert(await page.locator("#range-grid").isHidden());
+    const start = page.getByRole("button", { name: "Investigate example 771-999-0716" });
+    const { y, height } = await start.boundingBox();
+    assert(y >= 0 && y + height <= page.viewportSize().height, "The example action is below the first screen");
+    const { y: lastRangeY, height: lastRangeHeight } = await preview.getByRole("listitem").last().boundingBox();
+    assert(lastRangeY >= 0 && lastRangeY + lastRangeHeight <= page.viewportSize().height, "The example route extends below the first screen");
+    await tabTo(page, start);
+    await page.keyboard.press("Enter");
     await checkAssignments(page);
+    assert(await preview.isHidden());
+    assert(await page.locator("#range-grid").isVisible());
     await lookupPanel.getByText("Loading the graph…", { exact: true }).waitFor();
     assert.equal(await lookupPanel.locator("[data-related-ranges] button").count(), 0);
-    steps.push(`assignments with graph held (${Date.now() - lookupStart} ms)`);
+    steps.push(`first screen preview and keyboard lookup with graph held (${Date.now() - lookupStart} ms)`);
     await page.clock.fastForward(25_000);
     await page.evaluate(() => window.reportGraphProgress());
     await page.clock.fastForward(10_000);

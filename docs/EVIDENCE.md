@@ -9,6 +9,7 @@ repository root after `pip install -e .`.
 |---|---|---|
 | Hold-out: 4.3% → 14.3% (22.0% with toll-free) of 103,620 later complaints | `data/ftc/eval.json` (`baseline`, `dropnet_geographic`, `dropnet`) | `python -m dropnet ftc-eval` |
 | Equal budget of 2,872 geographic prefixes: Dropnet 14.31%, naive 14.52% | `data/ftc/eval.json` (`dropnet_geographic`, `naive_geographic`) | `python -m dropnet ftc-eval --split 2026-11-02` |
+| Post-hoc forward control at 5,765 geographic prefixes: 17.93% for Dropnet versus 18.54% for the simple ranking | Frozen lists and archived FTC files through Dec 8 | `python -m scripts.preregister compare-naive --prediction docs/prediction --test-dir data/ftc/after-freeze` |
 | Same, on call dates after the split: 3.5% → 12.7% | `data/ftc/time_audit.json` | `python -m dropnet.ftc.time_audit` |
 | Fresh data after the snapshot: 3.6% → 13.2% (3.3% → 11.8% by call date) | `docs/evaluation/fresh-ftc-2026-11-18.json`, [report](evaluation/fresh-ftc-2026-11-18.md) | `python scripts/evaluate_fresh_ftc.py --train-dir data/ftc/raw --test-dir data/ftc/fresh-2026-11-18` |
 | Early warning: 2.6% vs 11.9% replayed day by day; 4,713 ranges, median 14 days; 23,726 numbers seen first in a flagged range | `data/ftc/eval.json` (`early_warning`) | `python -m dropnet ftc-early-warning` |
@@ -47,6 +48,29 @@ Both range methods start with the same repeat-number rules and add exactly 2,872
 | Repeat numbers + naive geographic prefixes | 15,043 | 14.52% | 28,730,239 | 523.6 |
 
 The prefix budgets are equal. The exact address-space capacities differ by 152 numbers because a repeat number already inside a selected prefix is counted once. The denominator is possible numbers covered by rules. Multiple complaints about one number can each count as a match. These figures measure complaint coverage, with no estimate of legitimate-call traffic or of verified fraud. The naive rule matched slightly more complaints on this hold-out, so Dropnet's ranking is not better at finding complaints: the gain over repeat numbers comes from watching prefixes at all. The comparison supports investigating prefixes and leaves the value of the area-code filter for analyst triage open. What Dropnet adds beyond the ranking is the graph around each prefix: the complaints that flagged it, its NANPA holder and 1,000-block assignee, and the other flagged prefixes that share that holder.
+
+### Post-hoc control on the published forward cohorts
+
+After the registered forward result was published, we applied the same naive ranking to its archived training numbers:
+count distinct reported numbers per geographic six-digit prefix, retain area-code matches, sort ties by prefix, and
+take exactly **5,765** prefixes. Both methods use the same **23,740** frozen repeat-number rules. The scorer first
+verifies the published result against the archived FTC files; it does not rewrite the frozen lists, the result, the
+report, or the three registered verdicts. This comparison was **not pre-registered**.
+
+| Forward cohort | Complaints | Dropnet matches | Naive matches |
+|---|---:|---:|---:|
+| Filed after Nov 18 training cutoff | 163,971 | 29,392 (17.93%) | 30,406 (18.54%) |
+| Called and filed after Nov 18 | 145,031 | 23,645 (16.30%) | 24,695 (17.03%) |
+| Filed after Nov 23 public freeze; secondary | 121,207 | 20,020 (16.52%) | 20,854 (17.21%) |
+
+In the primary cohort, matches per million possible numbers covered were **509.7** for Dropnet and **527.2** for the
+naive ranking. The naive rule matched more complaints in every cohort. Neither method measures verified fraud,
+legitimate calls, or an analyst's decisions. The result strengthens the conclusion that the coverage gain comes
+from watching prefixes, not from Dropnet's prefix ranking. Reproduce it with:
+
+```text
+python -m scripts.preregister compare-naive --prediction docs/prediction --test-dir data/ftc/after-freeze
+```
 
 ## FCC cross-check with a fair control
 
@@ -219,6 +243,10 @@ Dropnet to spreadsheet median time was 1.12 (95% interval 0.75–1.77). On those
 The status of spreadsheet access during the task with missing timing could not be established. Some warm-up
 sequencing and independent completion could not be verified. With those limitations and the small sample, the pilot
 did not establish an advantage in either speed or accuracy. The raw records are held privately.
+
+The [shared-holder handoff protocol](study/replay/PROTOCOL.md) tests a narrower task with valid and invalid OCN claims
+against the same assignments in a table. No sessions or results from that follow-up study have been reported. The
+historical review-queue replay above is not a substitute for measured analyst accuracy or time.
 
 ## Numbering data and queries
 

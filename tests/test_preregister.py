@@ -129,6 +129,45 @@ def test_complete_run_writes_the_file_the_site_reads(tmp_path):
         pre.verify_published(pred, test)
 
 
+def test_post_hoc_control_uses_equal_prefix_budget_and_verified_cohorts(tmp_path):
+    train, test, pred = (tmp_path / name for name in ("train", "test", "pred"))
+    training_day = "2026-11-10"
+    training_rows = [row(f"303555{k:04d}", training_day) for k in range(6)]
+    for prefix in ("303111", "303222"):
+        training_rows.extend(row(f"{prefix}{k:04d}", training_day, "303") for k in range(7))
+    training_rows.extend(row(f"800555{k:04d}", training_day) for k in range(8))
+    training_rows.extend([row("7205550000", training_day)] * 2)
+    write(train, "2026-11-11", training_rows)
+    pre.freeze([train], pred)
+    manifest = pred / "manifest.json"
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    m["frozen_on"] = "2026-11-12"
+    manifest.write_text(json.dumps(m), encoding="utf-8")
+
+    write(test, "2026-11-13", [row("3035559999", "2026-11-12"), row("3031119999", "2026-11-12"),
+                               row("7205550000", "2026-11-12")])
+    write(test, "2026-11-14", [row("3031119998", "2026-11-13"), row("3032229999", "2026-11-13"),
+                               row("8005559999", "2026-11-13")])
+    snapshot(test, "2026-11-11")
+    result = pre.check(pred, test, today="2026-12-09")
+    files = pre.write_outputs(result, pred, pred)
+    originals = [p.read_bytes() for p in files]
+
+    comparison = pre.compare_naive(pred, test)
+    assert comparison["analysis"].startswith("Post-hoc")
+    assert comparison["range_budget_per_method"] == comparison["common_frozen_repeat_numbers"] == 1
+    filed = comparison["cohorts"]["filed_after_freeze"]
+    assert filed["complaints"] == 6 and filed["repeat_only_hits"] == 1
+    assert filed["dropnet"]["hits"] == 2
+    # The all-area-code-match prefix 303111 wins the distinct-number tie with 303222.
+    # The toll-free prefix 800555 has more distinct numbers but cannot consume this geographic budget.
+    assert filed["naive"] == {"hits": 3, "share": 0.5, "possible_numbers": 10_001,
+                              "hits_per_million_possible_numbers": 300.0}
+    strict = comparison["cohorts"]["filed_after_freeze_date"]
+    assert strict["complaints"] == 3 and strict["dropnet"]["hits"] == 0 and strict["naive"]["hits"] == 1
+    assert [p.read_bytes() for p in files] == originals
+
+
 def test_frozen_problems_reports_changed_and_missing_files(tmp_path):
     pred, _ = frozen_example(tmp_path)
     assert pre.frozen_problems(pred) == []

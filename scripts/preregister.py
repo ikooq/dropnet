@@ -187,8 +187,8 @@ def _snapshot_hashes(test_dir: Path, paths: list[Path], last_file: str) -> tuple
     return captured.astimezone(timezone(timedelta(hours=-5))).date().isoformat() > AVAILABLE_ON, hashes
 
 
-def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
-    m, numbers, every, geo, known = _load(pred)
+def _evaluate(frozen, test_dir: Path, today: str | None = None):
+    m, numbers, every, geo, known = frozen
     last_file, last_day = m["training"]["last_file"], m["training"]["last_filing_day"]
     # The fixed Dec 8 cutoff falls in Eastern Standard Time (UTC-5).
     # A fixed offset keeps the release gate working on Windows without tzdata.
@@ -220,27 +220,32 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
             continue
         if called.isoformat() > last_day and called <= filed:
             calls.append(r)
-    filed_score, called_score = score(later, numbers, geo, every, known), score(calls, numbers, geo, every, known)
     # Secondary, not pre-registered: only complaints filed after the day the lists were frozen and published.
     strict = [r for r in later if r.created_day > m["frozen_on"]]
     # The keys filed_after_freeze / called_after_freeze are read by the site and keep their names; despite them,
     # they hold the pre-registered set: complaints filed (or called) after the training cutoff, last_filing_day.
-    return {"prediction_frozen_on": m["frozen_on"], "training_cutoff": last_day,
+    cohorts = {"filed_after_freeze": later, "called_after_freeze": calls, "filed_after_freeze_date": strict}
+    scores = {key: score(records, numbers, geo, every, known) for key, records in cohorts.items()}
+    result = {"prediction_frozen_on": m["frozen_on"], "training_cutoff": last_day,
             "available_on": AVAILABLE_ON, "checked_on": today,
             "complete": today > AVAILABLE_ON and source_ready,
             "source_snapshot": "source-snapshot.json" if source_ready else None,
             "test_files": [p.name for p in paths],
             "test_filing_days": dict(sorted(Counter(r.created_day for r in later).items())),
-            "filed_after_freeze": filed_score,
-            "called_after_freeze": called_score,
-            "filed_after_freeze_date": score(strict, numbers, geo, every, known),
+            **scores,
             "cohorts": {"filed_after_freeze": f"filed after the training cutoff ({last_day}); pre-registered",
                         "called_after_freeze": f"called and filed after the training cutoff ({last_day}); "
                                                "pre-registered",
                         "filed_after_freeze_date": f"filed after the freeze ({m['frozen_on']}); secondary, "
                                                    "not used for the hypotheses"},
-            "hypotheses": hypotheses(filed_score, called_score),
+            "hypotheses": hypotheses(scores["filed_after_freeze"], scores["called_after_freeze"]),
             "test_files_sha256": test_hashes}
+    return result, cohorts
+
+
+def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
+    result, _ = _evaluate(_load(pred), test_dir, today)
+    return result
 
 
 def report(result: dict) -> str:
@@ -293,18 +298,62 @@ def write_outputs(result: dict, out_dir: Path, prediction_dir: Path) -> list[Pat
     return files
 
 
-def verify_published(pred: Path, test_dir: Path) -> None:
-    """Re-score committed FTC inputs and compare every result field and report byte."""
+def _verified_evaluation(pred: Path, test_dir: Path, frozen):
     result_path = pred / f"result-{AVAILABLE_ON}.json"
     report_path = pred / f"REPORT-{AVAILABLE_ON}.md"
     saved = json.loads(result_path.read_text(encoding="utf-8"))
     if not saved.get("complete") or any(h.get("passed") is None for h in saved.get("hypotheses", [])):
         raise SystemExit("Published forward result is incomplete or not evaluable")
-    fresh = check(pred, test_dir, today=saved["checked_on"])
+    fresh, cohorts = _evaluate(frozen, test_dir, today=saved["checked_on"])
     if saved != fresh:
         raise SystemExit("Published forward result differs from archived FTC inputs and frozen lists")
     if report_path.read_text(encoding="utf-8") != report(fresh):
         raise SystemExit("Published forward report differs from its verified JSON")
+    return fresh, cohorts
+
+
+def verify_published(pred: Path, test_dir: Path) -> None:
+    """Re-score committed FTC inputs and compare every result field and report byte."""
+    _verified_evaluation(pred, test_dir, _load(pred))
+
+
+def compare_naive(pred: Path, test_dir: Path) -> dict:
+    """Score a post-hoc equal-prefix-budget control on the verified forward cohorts."""
+    frozen = _load(pred)
+    manifest, numbers, _, geographic, seen = frozen
+    published, cohorts = _verified_evaluation(pred, test_dir, frozen)
+    budget = len(geographic)
+    if budget == 0 or budget != manifest["frozen"]["geographic_ranges"]:
+        raise SystemExit("The frozen geographic range budget is missing or inconsistent")
+
+    # The archived seen-number list covers every distinct training number, including area-code matches.
+    counts = Counter(n[:6] for n in seen if n[:3] not in TOLL_FREE)
+    if len(counts) < budget:
+        raise SystemExit("Fewer geographic training prefixes than the frozen range budget")
+    naive = set(sorted(counts, key=lambda b: (-counts[b], b))[:budget])
+
+    def coverage(records, ranges):
+        hits = sum(r.number in numbers or r.number[:6] in ranges for r in records)
+        # Repeat numbers already covered by a prefix count once.
+        capacity = len(ranges) * 10_000 + sum(n[:6] not in ranges for n in numbers)
+        return {"hits": hits, "share": round(hits / len(records), 6) if records else None,
+                "possible_numbers": capacity, "hits_per_million_possible_numbers": round(hits * 1_000_000 / capacity, 1)}
+
+    return {
+        "analysis": "Post-hoc comparison, outside the pre-registered hypotheses",
+        "training_cutoff": published["training_cutoff"],
+        "available_on": published["available_on"],
+        "range_budget_per_method": budget,
+        "common_frozen_repeat_numbers": len(numbers),
+        "naive_ranking": ("Distinct training numbers per geographic prefix, including area-code matches, descending. "
+                          "Ties use ascending prefix."),
+        "cohorts": {
+            key: {"definition": published["cohorts"][key], "complaints": len(records),
+                  "repeat_only_hits": published[key]["hits"]["numbers_only"],
+                  "dropnet": coverage(records, geographic), "naive": coverage(records, naive)}
+            for key, records in cohorts.items()
+        },
+    }
 
 
 if __name__ == "__main__":
@@ -317,6 +366,9 @@ if __name__ == "__main__":
     s.add_argument("--test-dir", type=Path, required=True)
     v = sub.add_parser("verify"); v.add_argument("--prediction", type=Path, required=True)
     v.add_argument("--test-dir", type=Path, required=True)
+    n = sub.add_parser("compare-naive", help="print a post-hoc comparison against an equal-budget geographic ranking")
+    n.add_argument("--prediction", type=Path, required=True)
+    n.add_argument("--test-dir", type=Path, required=True)
     a = ap.parse_args()
     if a.cmd == "freeze":
         result = freeze(a.dirs, a.out)
@@ -327,6 +379,8 @@ if __name__ == "__main__":
         verify_published(a.prediction, a.test_dir)
         print("published forward result: OK")
         raise SystemExit(0)
+    elif a.cmd == "compare-naive":
+        result = compare_naive(a.prediction, a.test_dir)
     else:
         result = check(a.prediction, a.test_dir)
         if a.out_dir:

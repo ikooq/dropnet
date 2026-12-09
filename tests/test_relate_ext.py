@@ -47,7 +47,7 @@ def test_child_parser_matches_dropnet_parser(tmp_path):
     assert ours == theirs and len(ours) == 25
 
 
-@pytest.mark.skipif(not build.relate_cli(), reason="Relate CLI not installed")
+@pytest.mark.skipif(not build.relate_cli(), reason="No Relate CLI matching relate-db")
 def test_relate_run_finds_pools(tmp_path):
     cli = build.relate_cli()
     env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "RELATE_TELEMETRY": "off"}

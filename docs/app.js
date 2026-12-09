@@ -1028,6 +1028,8 @@ async function check(raw, example = false, focusResult = false) {
   const hit = rows.find(([suffix]) => suffix === focus)?.[1];
   drawGrid(rows, range, example ? -1 : focus, !example);
   caption(L, range);
+  $("#range-preview").hidden = true;
+  $("#range-grid").hidden = false;
   if (example) return;
   let cls = "", title, explanation;
   if (hit) {
@@ -1184,7 +1186,7 @@ function boot() {
   }
   const shared = sharedNumber() || legacyNumber;
   if (shared) check(shared);
-  else if (!["#early", "#prereg"].includes(location.hash)) check("8667716581", true);
+  else if (!["#early", "#prereg"].includes(location.hash)) previewLookup ??= fetchLookup("lookup-preview.txt").catch(() => null);
 }
 
 boot();

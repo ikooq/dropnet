@@ -14,7 +14,9 @@
 > **Important:** FTC complaints are unverified, caller ID can be spoofed, and number assignments do not identify who made a call. Dropnet helps prioritize *manual investigation*; it does not prove fraud or block callers.
 
 **Result:** 4.3% → 14.3% of later complaints matched when flagged ranges join the number list (a simple range ranking:
-14.5%, so the gain is from watching ranges, not from our ranking). The value is the graph around each range and the evidence supporting manual review.
+14.5%, so the gain is from watching ranges, not from our ranking). A post-hoc control on the published forward
+cohort also favored the simple ranking, 18.54% to 17.93%. The graph adds context for manual review; its effect on
+analyst decisions is not yet established.
 
 ## Contributing
 
@@ -120,8 +122,8 @@ transaction that is rolled back, and the same graph runs in the browser (WebAsse
 Bolt. [How it uses Relate](#how-it-uses-relate)
 
 **Why does the local app take about 10 seconds the first time?** Relate opens the 89 MB file while holding Python's
-GIL, so the server waits during that first load. The page itself appears at once, later requests are fast, and the
-browser demo, on a smaller graph, loads in about 2 seconds.
+GIL, so the server waits during that first load. The page itself appears at once and later requests are fast. The
+browser demo shows the number lookup before its smaller graph finishes loading; graph time varies with device and network.
 
 **What did the analyst pilot find?** Four participants answered **10 of 12** tasks correctly with each tool. In a
 secondary comparison using the three participants with complete timing, the medians were **76 s with spreadsheets**
@@ -129,13 +131,16 @@ and **85 s with Dropnet**. One task end time was missing, and some aspects of se
 The pilot did not establish a speed or accuracy advantage. [Pilot methods and limits](docs/EVIDENCE.md#analyst-pilot)
 
 **What is still open?** The holder signal is 1.22× (1.14–1.31) after matching on earlier complaints and area code, and
-rests on one month of data. The effect on legitimate callers is unknown because the FTC data hold none.
+rests on one month of data. The effect on legitimate callers is unknown because the FTC data hold none. The
+[shared-holder handoff study](docs/study/replay/PROTOCOL.md) is prepared but has no participant results yet; the pilot
+above is the only timed comparison with spreadsheets and does not show a human speed or accuracy benefit.
 [Evidence index](docs/EVIDENCE.md)
 
 **How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
 check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.
 The test uses lists frozen on Nov 23 and scores FTC files through Dec 8. It reports the post-freeze filing subset separately.
-[Evidence index](docs/EVIDENCE.md) · [Pre-registration](docs/prediction/README.md)
+[Evidence index](docs/EVIDENCE.md) · [Pre-registration](docs/prediction/README.md) ·
+[Post-hoc simple-ranking control](docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts)
 
 ## Run locally
 
@@ -182,6 +187,10 @@ python -m scripts.review_queue --check docs/triage/results.json --queues docs/tr
 python -m pip install -e ".[dev]"   # required once before the tests: installs pytest
 python -m pytest
 ```
+
+Some optional integration tests also need a Relate CLI matching the installed `relate-db` version. An older CLI on
+Windows is ignored rather than used to write a store the Python engine cannot read; those tests are skipped when a
+matching CLI is unavailable. The checked-in graph and the commands above do not require that CLI.
 
 ## How it uses Relate
 

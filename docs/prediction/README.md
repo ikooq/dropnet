@@ -10,9 +10,12 @@ Training: 29 daily files, 2026-10-12 to 2026-11-19, 350,525 complaints filed up 
 
 | File | Content |
 |---|---|
-| `ranges.txt` | 7,461 ranges (5,765 geographic, the rest toll-free): six-digit prefixes with at least 5 different reported numbers, counting only reports whose caller area code differs from the consumer's |
+| `ranges.txt` | 7,461 ranges (5,765 geographic, the rest toll-free): six-digit prefixes with at least 5 different reported numbers. The frozen implementation counts reports with differing caller and consumer area codes **and reports where the consumer area code is missing**; it excludes only an explicit area-code match. |
 | `numbers.txt` | 23,740 numbers reported at least twice: the blocklist baseline |
 | `seen_numbers.txt.gz` | all 292,956 numbers seen in training, to count complaints about numbers never seen before |
+
+The frozen geographic/toll-free label uses the seven toll-free area codes in `dropnet/ftc/parse.py`.
+It is a fixed classification for this evaluation, not a general registry of every non-geographic area code.
 
 ## Test set, fixed in advance
 
@@ -34,11 +37,13 @@ The result is published whatever it is, including if a hypothesis fails.
 ## Check
 
 ```bash
-python -c "from pathlib import Path; from dropnet.ftc.fetch import fetch; fetch(Path('data/ftc/after-freeze'), days=20)"
+python scripts/preregister.py capture --prediction docs/prediction --test-dir data/ftc/after-freeze
 python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze
 ```
 
-`check` uses only files dated after the last training file, whatever else is in the folder.
+`capture` records the FTC index and the selected files' decompressed-byte hashes. Review that inventory and any
+publication gaps before treating the snapshot as final. `check` uses only files dated after the last training file;
+without a matching post-cutoff snapshot it remains a dry run even after the calendar date passes.
 
 ## Dry run of the check on past data
 

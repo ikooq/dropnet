@@ -8,8 +8,8 @@ check:  score those frozen lists, unchanged, on FTC files dated after the last t
     python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze --out-dir docs/prediction
 
 check scores only files dated after the last training file and up to AVAILABLE_ON, the date fixed in
-docs/prediction/README.md. Until that date has closed in US Eastern time it is a dry run: the result says
-"complete": false, and it refuses to write into docs/prediction.
+docs/prediction/README.md. Until that date has closed in US Eastern time and a
+verified FTC source snapshot exists, it refuses to write into docs/prediction.
 """
 import argparse
 import gzip
@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from dropnet.ftc.parse import TOLL_FREE, read_reports
+from dropnet.ftc.fetch import INDEX_URL, capture_snapshot, csv_links
 from dropnet.ftc.robustness import _numbers, pools
 
 MIN_NUMBERS = 5   # a range needs at least 5 distinct reported numbers, the same rule as every earlier test
@@ -121,19 +122,69 @@ def score(records, numbers, geo, every, known_numbers=frozenset()):
     unseen = [r for r in records if r.number not in known_numbers]
     return {"complaints": total, "hits": hits,
             "shares": {k: round(v / total, 4) if total else None for k, v in hits.items()},
-            "lift_geographic": round(hits["numbers_and_geographic_ranges"] / hits["numbers_only"], 2)
+            "lift_geographic": round(hits["numbers_and_geographic_ranges"] / hits["numbers_only"], 4)
             if hits["numbers_only"] else None,
             "never_seen_numbers": {"complaints": len(unseen),
                                    "in_a_frozen_geographic_range": sum(r.number[:6] in geo for r in unseen)}}
 
 
 def hypotheses(filed: dict, called: dict) -> list[dict]:
-    """Pass or fail, from the same published fields and thresholds the site uses (lifts rounded to 2 decimals)."""
+    """Compare exact counts with registered thresholds; round only displayed values."""
     unseen = filed["never_seen_numbers"]
-    values = [filed["lift_geographic"], called["lift_geographic"],
+    values = [s["hits"]["numbers_and_geographic_ranges"] / s["hits"]["numbers_only"]
+              if s["hits"]["numbers_only"] else None for s in (filed, called)] + [
               unseen["in_a_frozen_geographic_range"] / unseen["complaints"] if unseen["complaints"] else None]
+    passed = [None if s["hits"]["numbers_only"] == 0 else
+              s["hits"]["numbers_and_geographic_ranges"] >= 2 * s["hits"]["numbers_only"]
+              for s in (filed, called)]
+    passed.append(None if not unseen["complaints"] else
+                  10 * unseen["in_a_frozen_geographic_range"] >= unseen["complaints"])
     return [{"id": h, "hypothesis": text, "threshold": t, "value": None if v is None else round(v, 4),
-             "passed": None if v is None else v >= t} for (h, text, t), v in zip(HYPOTHESES, values)]
+              "passed": verdict} for (h, text, t), v, verdict in zip(HYPOTHESES, values, passed)]
+
+
+def _snapshot_hashes(test_dir: Path, paths: list[Path], last_file: str) -> tuple[bool, dict[str, str]]:
+    """Verify local files against an independently captured FTC index snapshot."""
+    hashes = {p.name: hashlib.sha256(gzip.decompress(p.read_bytes())).hexdigest() for p in paths}
+    source = test_dir / "source-snapshot.json"
+    if not source.exists():
+        return False, hashes
+    snapshot = json.loads(source.read_text(encoding="utf-8"))
+    if snapshot.get("index_url") != INDEX_URL:
+        raise SystemExit("FTC source snapshot has an unexpected index URL")
+    archive = test_dir / "source-index.html.gz"
+    if snapshot.get("index_archive") != archive.name or not archive.is_file():
+        raise SystemExit("FTC source snapshot is missing its archived index page")
+    try:
+        index_html = gzip.decompress(archive.read_bytes()).decode("utf-8")
+    except (OSError, EOFError, UnicodeError) as exc:
+        raise SystemExit("FTC source index archive is invalid") from exc
+    if hashlib.sha256(index_html.encode("utf-8")).hexdigest() != snapshot.get("index_sha256"):
+        raise SystemExit("FTC source index hash mismatch")
+    indexed = snapshot.get("index_files", [])
+    if indexed != [url.rsplit("/", 1)[1] + ".gz" for url in csv_links(index_html)]:
+        raise SystemExit("FTC source snapshot inventory differs from its archived index")
+    expected = sorted(name for name in indexed if last_file < _file_day(Path(name)) <= AVAILABLE_ON)
+    if last_file == "2026-11-19":
+        weekdays = []
+        day = date.fromisoformat(last_file) + timedelta(days=1)
+        while day <= date.fromisoformat(AVAILABLE_ON):
+            if day.weekday() < 5:
+                weekdays.append(f"DNC_Complaint_Numbers_{day.isoformat()}.csv.gz")
+            day += timedelta(days=1)
+        if expected != weekdays:
+            raise SystemExit("FTC source index is missing an expected weekday file; review publication gaps")
+    if expected != [p.name for p in paths] or snapshot.get("selected_files") != expected:
+        raise SystemExit("FTC source snapshot and selected local files differ")
+    if snapshot.get("file_sha256") != hashes:
+        raise SystemExit("FTC source snapshot hash mismatch; refresh and review the source files")
+    try:
+        captured = datetime.fromisoformat(snapshot["captured_at"])
+        if captured.tzinfo is None:
+            raise ValueError("timezone missing")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SystemExit("FTC source snapshot has an invalid capture time") from exc
+    return captured.astimezone(timezone(timedelta(hours=-5))).date().isoformat() > AVAILABLE_ON, hashes
 
 
 def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
@@ -145,7 +196,22 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
     paths = sorted((p for p in test_dir.glob("*.csv.gz") if last_file < _file_day(p) <= AVAILABLE_ON), key=_file_day)
     if not paths:
         raise SystemExit(f"No FTC files dated after {last_file} and up to {AVAILABLE_ON} in {test_dir}")
-    later = [r for r in _reports(paths) if r.created_day > last_day]
+    source_ready, test_hashes = _snapshot_hashes(test_dir, paths, last_file)
+    reports, seen_ids = [], set()
+    for path in paths:
+        file_day = _file_day(path)
+        for r in _reports([path]):
+            if r.id in seen_ids:
+                continue
+            seen_ids.add(r.id)
+            try:
+                created = date.fromisoformat(r.created_day)
+            except ValueError as exc:
+                raise SystemExit(f"Invalid filing date in {path.name}: {r.created_day}") from exc
+            if created.isoformat() > file_day or created.isoformat() > AVAILABLE_ON:
+                raise SystemExit(f"Future filing date in {path.name}: {r.created_day}; review the source before scoring")
+            reports.append(r)
+    later = [r for r in reports if r.created_day > last_day]
     calls = []
     for r in later:
         try:
@@ -161,7 +227,8 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
     # they hold the pre-registered set: complaints filed (or called) after the training cutoff, last_filing_day.
     return {"prediction_frozen_on": m["frozen_on"], "training_cutoff": last_day,
             "available_on": AVAILABLE_ON, "checked_on": today,
-            "complete": today > AVAILABLE_ON,
+            "complete": today > AVAILABLE_ON and source_ready,
+            "source_snapshot": "source-snapshot.json" if source_ready else None,
             "test_files": [p.name for p in paths],
             "test_filing_days": dict(sorted(Counter(r.created_day for r in later).items())),
             "filed_after_freeze": filed_score,
@@ -173,7 +240,7 @@ def check(pred: Path, test_dir: Path, today: str | None = None) -> dict:
                         "filed_after_freeze_date": f"filed after the freeze ({m['frozen_on']}); secondary, "
                                                    "not used for the hypotheses"},
             "hypotheses": hypotheses(filed_score, called_score),
-            "test_files_sha256": {p.name: hashlib.sha256(gzip.decompress(p.read_bytes())).hexdigest() for p in paths}}
+            "test_files_sha256": test_hashes}
 
 
 def report(result: dict) -> str:
@@ -186,8 +253,8 @@ def report(result: dict) -> str:
     first, last = _file_day(Path(result["test_files"][0])), _file_day(Path(result["test_files"][-1]))
     lines = ["# Pre-registered forward test: result", ""]
     if not result["complete"]:
-        lines += [f"**Dry run, not the pre-registered result:** checked on {result['checked_on']}, before "
-                  f"{result['available_on']} closed in US Eastern time.", ""]
+        lines += [f"**Dry run, not the pre-registered result:** checked on {result['checked_on']}; "
+                  "the cutoff has not closed in US Eastern time or the FTC source snapshot is not verified.", ""]
     lines += [f"Lists frozen on {result['prediction_frozen_on']}, scored unchanged on {len(result['test_files'])} FTC "
               f"daily files ({first} to {last}).", "",
               "| Complaints | Count | Numbers only | Numbers + geographic ranges | Lift |", "|---|---:|---:|---:|---:|"]
@@ -204,7 +271,7 @@ def report(result: dict) -> str:
               f"any verdict."]
     lines += ["", "| Hypothesis | Threshold | Value | Result |", "|---|---:|---:|---|"]
     for h in result["hypotheses"]:
-        verdict = "pending" if h["passed"] is None else ("passed" if h["passed"] else "failed")
+        verdict = "not evaluable" if h["passed"] is None else ("passed" if h["passed"] else "failed")
         lines.append(f"| {h['id']}: {h['hypothesis']} | {h['threshold']} | {h['value']} | {verdict} |")
     lines += ["", "Complaint matches, not calls blocked or fraud proven. The result is published whatever it is."]
     return "\n".join(lines) + "\n"
@@ -214,14 +281,30 @@ def write_outputs(result: dict, out_dir: Path, prediction_dir: Path) -> list[Pat
     """Write result-<day>.json (the file the site reads) and REPORT-<day>.md. A dry run may not write into the
     prediction folder: only a complete run can become the published result."""
     if not result["complete"] and out_dir.resolve() == prediction_dir.resolve():
-        raise SystemExit(f"Dry run before {result['available_on']} closed in US Eastern time: refusing to write into {prediction_dir}. "
+        raise SystemExit(f"Dry run: cutoff or FTC source snapshot not verified; refusing to write into {prediction_dir}. "
                          "Use another --out-dir.")
+    if out_dir.resolve() == prediction_dir.resolve() and any(h["passed"] is None for h in result["hypotheses"]):
+        raise SystemExit("A hypothesis is not evaluable: refusing to publish without a denominator")
     out_dir.mkdir(parents=True, exist_ok=True)
-    data = {k: v for k, v in result.items() if not k.endswith("sha256")}
+    data = result
     files = [out_dir / f"result-{result['available_on']}.json", out_dir / f"REPORT-{result['available_on']}.md"]
     files[0].write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
     files[1].write_bytes(report(result).encode("utf-8"))
     return files
+
+
+def verify_published(pred: Path, test_dir: Path) -> None:
+    """Re-score committed FTC inputs and compare every result field and report byte."""
+    result_path = pred / f"result-{AVAILABLE_ON}.json"
+    report_path = pred / f"REPORT-{AVAILABLE_ON}.md"
+    saved = json.loads(result_path.read_text(encoding="utf-8"))
+    if not saved.get("complete") or any(h.get("passed") is None for h in saved.get("hypotheses", [])):
+        raise SystemExit("Published forward result is incomplete or not evaluable")
+    fresh = check(pred, test_dir, today=saved["checked_on"])
+    if saved != fresh:
+        raise SystemExit("Published forward result differs from archived FTC inputs and frozen lists")
+    if report_path.read_text(encoding="utf-8") != report(fresh):
+        raise SystemExit("Published forward report differs from its verified JSON")
 
 
 if __name__ == "__main__":
@@ -230,12 +313,23 @@ if __name__ == "__main__":
     f = sub.add_parser("freeze"); f.add_argument("dirs", nargs="+", type=Path); f.add_argument("--out", type=Path, required=True)
     c = sub.add_parser("check"); c.add_argument("--prediction", type=Path, required=True); c.add_argument("--test-dir", type=Path, required=True)
     c.add_argument("--out-dir", type=Path, help="write result-<day>.json (read by the site) and REPORT-<day>.md here")
+    s = sub.add_parser("capture"); s.add_argument("--prediction", type=Path, required=True)
+    s.add_argument("--test-dir", type=Path, required=True)
+    v = sub.add_parser("verify"); v.add_argument("--prediction", type=Path, required=True)
+    v.add_argument("--test-dir", type=Path, required=True)
     a = ap.parse_args()
     if a.cmd == "freeze":
         result = freeze(a.dirs, a.out)
+    elif a.cmd == "capture":
+        manifest = json.loads((a.prediction / "manifest.json").read_text(encoding="utf-8"))
+        result = capture_snapshot(a.test_dir, manifest["training"]["last_file"], AVAILABLE_ON)
+    elif a.cmd == "verify":
+        verify_published(a.prediction, a.test_dir)
+        print("published forward result: OK")
+        raise SystemExit(0)
     else:
         result = check(a.prediction, a.test_dir)
         if a.out_dir:
             for path in write_outputs(result, a.out_dir, a.prediction):
                 print(f"wrote {path}")
-    print(json.dumps({k: v for k, v in result.items() if not k.endswith("sha256")}, indent=2))
+    print(json.dumps(result, indent=2))

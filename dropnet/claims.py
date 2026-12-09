@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
@@ -176,12 +177,63 @@ def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
             problems.append(f"{PREDICTION.as_posix()}/{file}: missing")
         elif hashlib.sha256(path.read_bytes()).hexdigest() != manifest["frozen"][f"{name}_sha256"]:
             problems.append(f"{PREDICTION.as_posix()}/{file}: changed since it was frozen (manifest.json hash)")
+    app = (root / "docs/app.js").read_text(encoding="utf-8")
+    published = [path for path in sorted(pred.glob("result-*.json"))
+                 if json.loads(path.read_text(encoding="utf-8")).get("complete")]
+    expected_pointer = 'const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v='
+    if published:
+        if expected_pointer not in app:
+            problems.append("docs/app.js: published forward result is not enabled in the browser")
+        index = (root / "docs/index.html").read_text(encoding="utf-8")
+        version = re.search(r'src="app\.js\?v=(\d+)"', index)
+        if not version or int(version[1]) < 42:
+            problems.append("docs/index.html: app.js cache version was not raised for the forward result")
+    elif "const PUBLISHED_PREDICTION_RESULT = null;" not in app:
+        problems.append("docs/app.js: forward result URL is enabled without a published result")
     for result_file in sorted(pred.glob("result-*.json")):
         result = json.loads(result_file.read_text(encoding="utf-8"))
         where = f"{PREDICTION.as_posix()}/{result_file.name}"
         if not result.get("complete"):
             problems.append(f"{where}: a dry run is published as the result")
             continue
+        hashes = result.get("test_files_sha256")
+        if not isinstance(hashes, dict) or not hashes:
+            problems.append(f"{where}: missing test-file SHA-256 hashes")
+        else:
+            for name, digest in hashes.items():
+                path = root / "data/ftc/after-freeze" / name
+                if not path.is_file():
+                    problems.append(f"{where}: missing archived FTC file {name}")
+                    continue
+                import gzip
+                try:
+                    actual = hashlib.sha256(gzip.decompress(path.read_bytes())).hexdigest()
+                except (OSError, EOFError):
+                    actual = None
+                if actual != digest:
+                    problems.append(f"{where}: FTC file hash differs for {name}")
+        snapshot = root / "data/ftc/after-freeze/source-snapshot.json"
+        if not snapshot.is_file():
+            problems.append(f"{where}: missing FTC source snapshot")
+        else:
+            source = json.loads(snapshot.read_text(encoding="utf-8"))
+            if source.get("file_sha256") != hashes:
+                problems.append(f"{where}: source snapshot hashes differ")
+            expected = sorted(name for name in source.get("index_files", [])
+                              if manifest["training"]["last_file"] <
+                              name.removeprefix("DNC_Complaint_Numbers_")[:10] <= result.get("available_on", ""))
+            if source.get("selected_files") != expected or result.get("test_files") != expected:
+                problems.append(f"{where}: source index and scored files differ")
+            try:
+                captured = datetime.fromisoformat(source["captured_at"])
+                if captured.tzinfo is None or captured.astimezone(timezone(timedelta(hours=-5))).date().isoformat() <= result["available_on"]:
+                    raise ValueError("source capture precedes cutoff")
+            except (KeyError, TypeError, ValueError):
+                problems.append(f"{where}: source snapshot was not captured after the cutoff")
+        verdicts = result.get("hypotheses", [])
+        if {h.get("id") for h in verdicts} != {"H1", "H2", "H3"} or any(
+                not isinstance(h.get("passed"), bool) for h in verdicts):
+            problems.append(f"{where}: missing or unevaluable hypothesis verdict")
         f = result["filed_after_freeze"]
         want = (pct(f["shares"]["numbers_only"]), pct(f["shares"]["numbers_and_geographic_ranges"]),
                 f"{f['lift_geographic']}")

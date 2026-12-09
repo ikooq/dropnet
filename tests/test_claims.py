@@ -1,4 +1,7 @@
 import json
+import gzip
+import hashlib
+import re
 import shutil
 from pathlib import Path
 
@@ -14,9 +17,15 @@ def test_published_numbers_match_the_results():
 def copy_project(tmp_path):
     prediction = [f"docs/prediction/{f}" for f in ("manifest.json", "numbers.txt", "ranges.txt", "seen_numbers.txt.gz")]
     for rel in [*claims.FILES.values(), "data/ftc/eval.json", "docs/data/graph.json", "docs/data/carriers.json", "docs/triage/results.json",
-                *prediction]:
+                "docs/app.js", *prediction]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
+    app = tmp_path / "docs/app.js"
+    app.write_text(re.sub(r"const PUBLISHED_PREDICTION_RESULT = [^;]+;",
+                          "const PUBLISHED_PREDICTION_RESULT = null;", app.read_text(encoding="utf-8")),
+                   encoding="utf-8")
+    index = tmp_path / "docs/index.html"
+    index.write_text(index.read_text(encoding="utf-8").replace('app.js?v=42', 'app.js?v=41'), encoding="utf-8")
     return tmp_path
 
 
@@ -84,15 +93,69 @@ def test_a_changed_frozen_list_is_reported(tmp_path):
 
 
 def forward_result(root, complete):
-    result = {"complete": complete, "filed_after_freeze": {
+    name = "DNC_Complaint_Numbers_2026-11-20.csv.gz"
+    source = root / "data/ftc/after-freeze"
+    source.mkdir(parents=True, exist_ok=True)
+    body = b"Company_Phone_Number,Created_Date\n7135550101,2026-11-20\n"
+    (source / name).write_bytes(gzip.compress(body))
+    hashes = {name: hashlib.sha256(body).hexdigest()}
+    (source / "source-snapshot.json").write_text(json.dumps({"file_sha256": hashes,
+        "index_files": [name], "selected_files": [name], "captured_at": "2026-12-09T05:01:00+00:00"}),
+        encoding="utf-8")
+    result = {"complete": complete, "test_files_sha256": hashes, "test_files": [name],
+              "available_on": "2026-12-08",
+              "hypotheses": [{"id": id, "passed": True} for id in ("H1", "H2", "H3")],
+              "filed_after_freeze": {
         "shares": {"numbers_only": 0.0502, "numbers_and_geographic_ranges": 0.2101}, "lift_geographic": 4.19}}
     (root / "docs/prediction/result-2026-12-08.json").write_text(json.dumps(result), encoding="utf-8")
+    if complete:
+        app = root / "docs/app.js"
+        app.write_text(app.read_text(encoding="utf-8").replace(
+            "const PUBLISHED_PREDICTION_RESULT = null;",
+            'const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v=1";'), encoding="utf-8")
+        index = root / "docs/index.html"
+        index.write_text(index.read_text(encoding="utf-8").replace('app.js?v=41', 'app.js?v=42'), encoding="utf-8")
 
 
 def test_a_published_dry_run_is_reported(tmp_path):
     root = copy_project(tmp_path)
     forward_result(root, complete=False)
     assert claims.check(root) == ["docs/prediction/result-2026-12-08.json: a dry run is published as the result"]
+
+
+def test_a_published_result_requires_matching_source_hashes(tmp_path):
+    root = copy_project(tmp_path)
+    forward_result(root, complete=True)
+    path = root / "data/ftc/after-freeze/DNC_Complaint_Numbers_2026-11-20.csv.gz"
+    path.write_bytes(gzip.compress(b"changed"))
+    assert any("FTC file hash differs" in p for p in claims.check(root))
+
+
+def test_a_published_result_requires_a_post_cutoff_source_inventory(tmp_path):
+    root = copy_project(tmp_path)
+    forward_result(root, complete=True)
+    path = root / "data/ftc/after-freeze/source-snapshot.json"
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    snapshot["captured_at"] = "2026-12-08T05:01:00+00:00"
+    snapshot["index_files"] = []
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
+    problems = claims.check(root)
+    assert any("source index and scored files differ" in p for p in problems)
+    assert any("not captured after the cutoff" in p for p in problems)
+
+
+def test_published_result_requires_browser_pointer_and_cache_bump(tmp_path):
+    root = copy_project(tmp_path)
+    forward_result(root, complete=True)
+    app = root / "docs/app.js"
+    app.write_text(app.read_text(encoding="utf-8").replace(
+        'const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v=1";',
+        "const PUBLISHED_PREDICTION_RESULT = null;"), encoding="utf-8")
+    index = root / "docs/index.html"
+    index.write_text(index.read_text(encoding="utf-8").replace('app.js?v=42', 'app.js?v=41'), encoding="utf-8")
+    problems = claims.check(root)
+    assert any("not enabled in the browser" in p for p in problems)
+    assert any("cache version was not raised" in p for p in problems)
 
 
 def test_a_published_result_must_be_stated_in_the_texts(tmp_path):

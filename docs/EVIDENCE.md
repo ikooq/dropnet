@@ -12,7 +12,7 @@ repository root after `pip install -e .`.
 | Same, on call dates after the split: 3.5% → 12.7% | `data/ftc/time_audit.json` | `python -m dropnet.ftc.time_audit` |
 | Fresh data after the snapshot: 3.6% → 13.2% (3.3% → 11.8% by call date) | `docs/evaluation/fresh-ftc-2026-11-18.json`, [report](evaluation/fresh-ftc-2026-11-18.md) | `python scripts/evaluate_fresh_ftc.py --train-dir data/ftc/raw --test-dir data/ftc/fresh-2026-11-18` |
 | Early warning: 2.6% vs 11.9% replayed day by day; 4,713 ranges, median 14 days; 23,726 numbers seen first in a flagged range | `data/ftc/eval.json` (`early_warning`) | `python -m dropnet ftc-early-warning` |
-| Pre-registered forward test: lists frozen 2026-11-23; FTC files dated after 2026-11-19 through the 2026-12-08 cutoff ([runbook](prediction/RUNBOOK.md)) | `docs/prediction/` (`manifest.json`, hashes) | `python scripts/preregister.py check --prediction docs/prediction --test-dir data/ftc/after-freeze` |
+| Pre-registered forward test (result): 4.0% → 17.9% (4.4873×). All H1–H3 passed: H2 5.1694×; H3 22,332 of 154,414 unseen-number complaints (14.46%). Main cohort: 163,971 complaints filed after the Nov 18 training cutoff, including some before the Nov 23 public freeze. Secondary post-freeze cohort: 3.4% → 16.5% (4.9189×). Matches are not proven fraud or prevented calls. | [Report](prediction/REPORT-2026-12-08.md), [JSON](prediction/result-2026-12-08.json), frozen manifest and `data/ftc/after-freeze/` with 13 CSV hashes, archived FTC index and HTTP headers | `python -m scripts.preregister verify --prediction docs/prediction --test-dir data/ftc/after-freeze` |
 | 27 of 27 start days, lift ≥ 2.6×; bootstrap intervals; threshold sweep; ablations | `data/ftc/eval.json` (`robustness`) | `python -m dropnet ftc-robustness` |
 | Random-range control: 20.3% vs 4.4% | `data/ftc/eval.json` (`controls`) | `evaluate.controls(conn, "2026-11-02")` in `dropnet/ftc/evaluate.py` |
 | FCC cross-check: 49 of 50 largest ranges vs 9% random. In the matched comparison, flagged ranges appear 1.54× as often (1.43–1.67). For 4,110 of 6,091 flagged ranges, controls match both the complaint-count and distinct-number-count bins, by area code or by state when no area-code match is available. | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
@@ -29,6 +29,12 @@ note at the top of each report).
 
 All results are matches against unverified FTC complaints. They are not calls blocked, fraud proven or a measure of
 harm to legitimate callers; the data contain no legitimate calls.
+
+For the forward result, the FTC index was archived on Dec 9 after the Dec 8 US Eastern cutoff. It listed all 13
+weekday files in the fixed window. Each archived CSV matched a fresh response from its FTC URL; all 13 server
+`Last-Modified` headers were before the cutoff. Those headers corroborate the snapshot but cannot prove when a file
+first appeared in the index or rule out a later FTC revision. The primary filing cohort includes some complaints
+from before the Nov 23 public commitment; the separate post-freeze cohort is descriptive and does not set H1–H3.
 
 ## Equal-budget comparison
 

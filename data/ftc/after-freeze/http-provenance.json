@@ -1,0 +1,83 @@
+{
+  "checked_at": "2026-12-09T12:16:59.484803+00:00",
+  "files": {
+    "DNC_Complaint_Numbers_2026-11-20.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-20.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:00 GMT",
+      "last_modified": "Mon, 30 Nov 2026 16:04:45 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-23.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-23.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:00 GMT",
+      "last_modified": "Tue, 24 Nov 2026 14:46:11 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-24.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-24.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:01 GMT",
+      "last_modified": "Tue, 24 Nov 2026 15:03:36 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-25.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-25.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:01 GMT",
+      "last_modified": "Mon, 30 Nov 2026 16:17:12 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-26.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-26.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:02 GMT",
+      "last_modified": "Mon, 30 Nov 2026 15:59:37 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-27.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-27.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:02 GMT",
+      "last_modified": "Mon, 30 Nov 2026 15:57:29 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-11-30.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-11-30.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:03 GMT",
+      "last_modified": "Mon, 30 Nov 2026 15:55:44 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-01.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-01.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:03 GMT",
+      "last_modified": "Tue, 01 Dec 2026 15:20:54 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-02.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-02.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:04 GMT",
+      "last_modified": "Thu, 03 Dec 2026 13:53:58 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-03.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-03.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:04 GMT",
+      "last_modified": "Thu, 03 Dec 2026 16:10:20 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-04.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-04.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:05 GMT",
+      "last_modified": "Fri, 04 Dec 2026 13:52:10 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-07.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-07.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:05 GMT",
+      "last_modified": "Tue, 08 Dec 2026 16:40:19 GMT"
+    },
+    "DNC_Complaint_Numbers_2026-12-08.csv.gz": {
+      "url": "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_2026-12-08.csv",
+      "status": 200,
+      "date": "Wed, 09 Dec 2026 12:17:05 GMT",
+      "last_modified": "Tue, 08 Dec 2026 18:03:56 GMT"
+    }
+  }
+}

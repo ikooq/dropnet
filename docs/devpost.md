@@ -21,7 +21,7 @@
 
 **The idea.** The six-digit number ranges behind those numbers keep coming back. Dropnet puts the FTC complaints, numbers, ranges and the carriers NANPA lists as their holders into one Relate graph, so an analyst can see a range build up and follow it to its holder and that holder's other flagged ranges.
 
-**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scores FTC files through Dec 8 with lists frozen on Nov 23.
+**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scored FTC files through Dec 8 with lists frozen on Nov 23.
 
 **The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no legitimate calls. A range or holder is a lead for a person to check; Dropnet never blocks anything.
 
@@ -49,6 +49,14 @@ Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Re
 | **Same, calls made after Nov 2** (92,712; filing date ≠ call date) | 3.5% | **12.7%** |
 | **Fresh data:** 29,549 complaints filed Nov 13–16, after our snapshot ended | 3.6% | **13.2%** |
 | **Fresh data, calls in the new period** (21,834) | 3.3% | **11.8%** |
+
+**Pre-registered forward test (result): 4.0% → 17.9% (4.4873×).** All three registered hypotheses passed on 13
+archived FTC daily files: 5.1694× on the call-date subset, and 22,332 of 154,414 complaints about numbers never seen
+in training (14.46%) fell in a frozen geographic range. The primary filing window begins after the Nov 18 training
+cutoff and includes complaints from before the Nov 23 public freeze. In the secondary post-freeze cohort, coverage
+was 3.4% → 16.5% (4.9189×); it did not decide the registered verdicts. These are matches to unverified complaints,
+not prevented calls, proven fraud or evidence about the person who called. [Full report, frozen lists and source
+hashes](https://github.com/ikooq/dropnet/tree/main/docs/prediction)
 
 **What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; the filter leaves out reports whose caller ID copies the consumer's own area code, a common sign of a faked local number; its effect on the people whose numbers are faked was not measured. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#equal-budget-comparison)
 

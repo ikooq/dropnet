@@ -70,6 +70,7 @@ def cmd_mcp(a: argparse.Namespace) -> int:
 def cmd_ftc_build(a: argparse.Namespace) -> int:
     from .ftc import build, fetch
     if a.fetch:
+        build.require_relate_cli()
         paths = fetch.fetch(build.FTC_RAW)
         print(f"{len(paths)} FTC daily files in {build.FTC_RAW}")
     r = build.build()
@@ -238,11 +239,13 @@ def cmd_carrier(a: argparse.Namespace) -> int:
 
 
 def cmd_relate_ext(a) -> int:
+    from importlib.metadata import version
+
     from . import relate_ext
     from .ftc import build
     cli = build.relate_cli()
     if not cli:
-        print("Relate CLI not found — install it first (see README).")
+        print(f"Install Relate CLI {version('relate-db')} to match the Python engine. See {build.RELATE_INSTALL_DOCS}")
         return 1
     print(relate_ext.install(cli))
     print("now: relate run dropnet-ftc --path data/ftc/raw -d ./ftc-graph")

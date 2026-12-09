@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 from urllib.parse import quote
 
 import pytest
@@ -113,7 +114,10 @@ def test_ftc_number_and_mcp_report_the_same_assignments(client):
     assert tool["caution"] == assessment["caution"] and "Caller ID can be spoofed" in tool["caution"]
 
 
-def test_ftc_whatif_and_export(client):
+def test_ftc_whatif_and_export(client, tmp_path, monkeypatch):
+    export_dir = tmp_path / "exports"
+    export_dir.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(export_dir))
     r = client.post("/api/ftc/whatif", json={"blocks": ["866771"]}).json()
     assert r["reports_stopped"] == 30 and r["campaigns_touched"] == ["POOL-866771"]
     assert client.post("/api/ftc/whatif", json={"blocks": ["8"]}).status_code == 400
@@ -121,11 +125,9 @@ def test_ftc_whatif_and_export(client):
     ex = client.get("/api/ftc/campaigns/POOL-866771/export")
     assert ex.status_code == 200 and len(ex.content) > 1000
     assert "attachment" in ex.headers["content-disposition"]
-    import tempfile
-    from pathlib import Path
-    assert not list(Path(tempfile.gettempdir()).glob("dropnet-case-*/*.rl"))  # no leftovers after download
+    assert not list(export_dir.iterdir())
     assert client.get("/api/ftc/campaigns/POOL-000000/export").status_code == 404
-    assert not list(Path(tempfile.gettempdir()).glob("dropnet-case-*"))
+    assert not list(export_dir.iterdir())
 
 
 def test_ftc_tools_dispatch(client):

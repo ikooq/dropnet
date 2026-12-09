@@ -37,7 +37,7 @@ def test_vault_files_and_links(tmp_path):
 def test_relate_opens_the_vault(tmp_path):
     cli = build.relate_cli()
     if not cli:
-        pytest.skip("Relate CLI not installed")
+        pytest.skip("No Relate CLI matching relate-db")
     c = make(tmp_path)
     out = tmp_path / "vault"
     vault.export(c, out, top=10)

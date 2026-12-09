@@ -21,7 +21,7 @@
 
 **The idea.** The six-digit number ranges behind those numbers keep coming back. Dropnet puts the FTC complaints, numbers, ranges and the carriers NANPA lists as their holders into one Relate graph, so an analyst can see a range build up and follow it to its holder and that holder's other flagged ranges.
 
-**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scored FTC files through Dec 8 with lists frozen on Nov 23.
+**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scored FTC files through Dec 8 with lists frozen on Nov 23. A post-hoc equal-budget control on that forward cohort also favored the simple ranking (18.54% vs. 17.93%); it did not change the registered verdicts.
 
 **The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no legitimate calls. A range or holder is a lead for a person to check; Dropnet never blocks anything.
 
@@ -60,6 +60,11 @@ hashes](https://github.com/ikooq/dropnet/tree/main/docs/prediction)
 
 **What the gain comes from.** At the same budget of 2,872 geographic ranges, simply ranking ranges by how many distinct numbers were reported matched 14.52%, against Dropnet's 14.31% (523.6 vs. 516.0 matches per million possible numbers). The gain comes from watching ranges instead of numbers, not from our filter; the filter leaves out reports whose caller ID copies the consumer's own area code, a common sign of a faked local number; its effect on the people whose numbers are faked was not measured. So our ranking does not beat the simple one; what Dropnet adds is the graph around each range: why it is flagged, who holds it and which other ranges share that holder. [Equal-budget comparison](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#equal-budget-comparison)
 
+On the published forward cohorts, a separately run, **post-hoc** equal-budget control used 5,765 geographic ranges
+per method and the same frozen repeat numbers. The naive ranking matched 30,406 of 163,971 later filings (18.54%);
+Dropnet matched 29,392 (17.93%). The naive ranking also matched more reports in the call-date and post-public-freeze subsets. This is not an added
+pre-registered hypothesis and does not change their outcomes. [Method and all three cohorts](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts)
+
 **How holder context changes a review queue.** Across four fixed seven-day windows at 500 review places per week, using the holder to break exact ties yielded **1,019 later flags vs. 1,004** with complaints alone. The weekly changes were 0, +14, +2 and −1. At 1,000 places per week, both queues yielded 1,866. This replay measures later FTC complaint flags. A holder issued numbers; it is not the caller. [Replay and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
 
 **Control for the tie-break itself.** If ranges tied on both earlier complaint counts were ordered randomly, the exact expected yield at 500 places would be **1,010.76** across the four weeks. The holder order exceeds that by 8.24 later flags; one week is worse. A range may occupy a place in several weeks, and the NANPA holder snapshot is later than the replay dates. [All 12 week-by-budget results](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
@@ -76,7 +81,8 @@ hashes](https://github.com/ikooq/dropnet/tree/main/docs/prediction)
 - **A timed pilot:** Four participants gave 10 correct answers out of 12 with each tool. One task lacked an end time,
   so the secondary timing comparison used three complete pairs. Median task time was 76 seconds with spreadsheets
   and 85 seconds with Dropnet. Some session procedures could not be verified. The pilot did not establish a speed
-  or accuracy advantage. [Pilot methods and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#analyst-pilot)
+  or accuracy advantage. The separate [shared-holder handoff study](https://github.com/ikooq/dropnet/blob/main/docs/study/replay/PROTOCOL.md)
+  is prepared but has no participant results. [Pilot methods and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#analyst-pilot)
 
 The price: the geographic rules cover about 28.7 million possible numbers. Dropnet ranks ranges for a person to decide; it never blocks anything.
 

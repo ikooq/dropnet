@@ -25,7 +25,7 @@ def copy_project(tmp_path):
                           "const PUBLISHED_PREDICTION_RESULT = null;", app.read_text(encoding="utf-8")),
                    encoding="utf-8")
     index = tmp_path / "docs/index.html"
-    index.write_text(index.read_text(encoding="utf-8").replace('app.js?v=42', 'app.js?v=41'), encoding="utf-8")
+    index.write_text(re.sub(r"app\.js\?v=\d+", "app.js?v=41", index.read_text(encoding="utf-8")), encoding="utf-8")
     return tmp_path
 
 

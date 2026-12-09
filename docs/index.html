@@ -20,7 +20,7 @@
   <meta name="twitter:image" content="https://ikooq.github.io/dropnet/img/demo-holder-walkthrough.png">
   <meta name="twitter:image:alt" content="The Dropnet browser demo shows FRACTEL, ONVOY, and other flagged ranges sharing the prefix holder">
   <link rel="preload" href="data/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <a class="skip-link" href="#num-in">Skip to number lookup</a>
@@ -36,7 +36,7 @@
       <h1>Investigate a reported number</h1>
       <form class="dial" id="num-form" autocomplete="off">
         <label class="sr" for="num-in">Phone number</label>
-        <input id="num-in" placeholder="866-771-6581" inputmode="tel" maxlength="16">
+        <input id="num-in" placeholder="771-999-0716" inputmode="tel" maxlength="16">
         <button class="go" id="num-go" type="submit">Check</button>
       </form>
       <p><button type="button" class="example-case" id="try-example">Investigate example 771-999-0716</button></p>
@@ -58,12 +58,23 @@
       </section>
       <div id="num-out"></div>
     </div>
-    <figure class="range">
-      <canvas id="grid" width="500" height="500" role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"></canvas>
-      <figcaption id="grid-cap"></figcaption>
-      <div class="key"><span><i class="k-rep"></i>reported</span><span><i class="k-spoof"></i>area-code match (possible spoofing)</span><span><i class="k-none"></i>not reported</span></div>
-      <div class="tip" id="grid-tip" hidden></div>
-    </figure>
+    <div class="range">
+      <div id="range-preview" class="range-preview">
+        <h2>Example range connection</h2>
+        <ol role="list">
+          <li><strong>771-999</strong> <span>Range for the example number</span></li>
+          <li><strong>FRACTEL, LLC · 965H</strong> <span>Shared NANPA prefix holder</span></li>
+          <li><strong>689-999</strong> <span>Another range flagged for review</span></li>
+        </ol>
+        <p class="quiet">The holder assignment in this snapshot does not identify the caller.</p>
+      </div>
+      <figure id="range-grid" hidden>
+        <canvas id="grid" width="500" height="500" role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"></canvas>
+        <figcaption id="grid-cap"></figcaption>
+        <div class="key"><span><i class="k-rep"></i>reported</span><span><i class="k-spoof"></i>area-code match (possible spoofing)</span><span><i class="k-none"></i>not reported</span></div>
+        <div class="tip" id="grid-tip" hidden></div>
+      </figure>
+    </div>
   </section>
 
   <section class="thesis">
@@ -187,6 +198,6 @@
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner.</div>
 </template>
-<script type="module" src="app.js?v=42"></script>
+<script type="module" src="app.js?v=43"></script>
 </body>
 </html>

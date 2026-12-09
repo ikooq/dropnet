@@ -75,6 +75,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .go:hover { background: var(--signal); }
 .go.small { padding: 9px 18px; font-size: .95rem; border-radius: 3px; }
 #num-out { margin-top: 22px; max-width: 560px; min-height: 9rem; }
+#num-out:empty { margin-top: 0; min-height: 0; }
 #num-out p { margin: 0 0 .6rem; }
 .review-decision { margin: 1rem 0; padding: 16px; border: 1px solid var(--rule); border-radius: 4px; background: var(--raise); }
 .review-decision h3 { font-size: 1rem; margin: .75rem 0 .4rem; }
@@ -92,6 +93,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin-top: 12px; }
 
 .range { margin: 0; position: relative; }
+.range-preview { padding: 20px; border: 1px solid var(--rule); border-radius: 4px; background: var(--raise); }
+.range-preview ol { list-style: none; margin: 16px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--rule); }
+.range-preview li + li { margin-top: 10px; }
+.range-preview li span { display: block; color: var(--muted); font-size: .9rem; }
+.range-preview p { margin: 0; font-size: .9rem; }
+#range-grid { margin: 0; }
 #grid { width: 100%; height: auto; aspect-ratio: 1; display: block; cursor: crosshair; image-rendering: pixelated;
   background: var(--dim); }
 .range figcaption { margin-top: 12px; font-size: .95rem; }
@@ -216,6 +223,13 @@ footer p { max-width: 90ch; margin: 0 0 6px; }
   .top .repo { grid-area: 1 / 2; justify-self: end; }
   .top .engine { grid-column: 1 / -1; min-block-size: 2lh; }
   main > section { padding: 36px 0; }
+  main > section.hero { padding-top: 24px; }
+  .hero { gap: 24px; }
+  .hero h1 { font-size: clamp(2.2rem, 9vw, 2.6rem); max-width: none; margin-bottom: 20px; }
+  .ask > p:not(.sr) { margin: .7rem 0; }
+  .range-preview { padding: 14px; }
+  .range-preview ol { margin: 10px 0; }
+  .range-preview li + li { margin-top: 5px; }
   .hbar { grid-template-columns: minmax(0, 1fr) 3.2rem; }
   .hbar .track { grid-column: 1 / -1; grid-row: 2; }
   .go { padding: 0 16px; }

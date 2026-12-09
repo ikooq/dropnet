@@ -112,7 +112,7 @@ Where to put it:
 python -m dropnet check-claims --graph
 python -m scripts.preregister verify --prediction docs/prediction --test-dir data/ftc/after-freeze
 python -m pytest
-git add data/ftc/after-freeze/*.csv.gz data/ftc/after-freeze/source-snapshot.json data/ftc/after-freeze/source-index.html.gz docs/prediction/result-2026-12-08.json docs/prediction/REPORT-2026-12-08.md docs/app.js docs/index.html README.md docs/EVIDENCE.md docs/devpost.md
+git add data/ftc/after-freeze/*.csv.gz data/ftc/after-freeze/source-snapshot.json data/ftc/after-freeze/source-index.html.gz data/ftc/after-freeze/http-provenance.json docs/prediction/result-2026-12-08.json docs/prediction/REPORT-2026-12-08.md docs/app.js docs/index.html README.md docs/EVIDENCE.md docs/devpost.md
 git commit -m "Pre-registered forward test: result"
 git push -u origin result/forward-test
 ```

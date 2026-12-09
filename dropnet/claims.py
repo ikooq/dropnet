@@ -177,6 +177,19 @@ def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
             problems.append(f"{PREDICTION.as_posix()}/{file}: missing")
         elif hashlib.sha256(path.read_bytes()).hexdigest() != manifest["frozen"][f"{name}_sha256"]:
             problems.append(f"{PREDICTION.as_posix()}/{file}: changed since it was frozen (manifest.json hash)")
+    app = (root / "docs/app.js").read_text(encoding="utf-8")
+    published = [path for path in sorted(pred.glob("result-*.json"))
+                 if json.loads(path.read_text(encoding="utf-8")).get("complete")]
+    expected_pointer = 'const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v='
+    if published:
+        if expected_pointer not in app:
+            problems.append("docs/app.js: published forward result is not enabled in the browser")
+        index = (root / "docs/index.html").read_text(encoding="utf-8")
+        version = re.search(r'src="app\.js\?v=(\d+)"', index)
+        if not version or int(version[1]) < 42:
+            problems.append("docs/index.html: app.js cache version was not raised for the forward result")
+    elif "const PUBLISHED_PREDICTION_RESULT = null;" not in app:
+        problems.append("docs/app.js: forward result URL is enabled without a published result")
     for result_file in sorted(pred.glob("result-*.json")):
         result = json.loads(result_file.read_text(encoding="utf-8"))
         where = f"{PREDICTION.as_posix()}/{result_file.name}"

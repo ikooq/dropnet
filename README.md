@@ -75,6 +75,13 @@ ours **14.3%**.
 **One case.** Dropnet flagged range `365-826` on Oct 19. Over the next 24 days, **323 numbers** from it appeared in
 complaints for the first time. No list of numbers could have held them; the range was already flagged.
 
+**Forward test.** Pre-registered forward test (result): 4.0% → 17.9% (4.4873×). All three registered
+hypotheses passed on 13 archived FTC files through Dec 8: the call-date subset reached 5.1694×, and 14.46% of
+complaints about never-seen numbers fell in a frozen geographic range. The primary filing window starts after the
+Nov 18 training cutoff and includes complaints from before the Nov 23 public freeze; the separate post-freeze
+cohort reached 3.4% → 16.5% (4.9189×). These are matches to unverified complaints, not prevented calls or proof
+about a caller. [Result, source hashes and limitations](docs/prediction/REPORT-2026-12-08.md)
+
 **Why a graph.** Each US range links to the carrier NANPA lists as its holder. One traversal shows that four of the 15
 holders with the most flagged ranges hold 20 or more flagged ranges per 100 they hold, against about 1 for the three
 largest wireless carriers, and that unflagged ranges of the leading holders became flagged later 3.7 times as often as

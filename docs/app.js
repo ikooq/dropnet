@@ -16,7 +16,7 @@ const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Me
   TECH: "Tech support", WORK: "Work from home" };
 const DATA_V = 22;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 // Set this URL in the same release that publishes the verified, complete result.
-const PUBLISHED_PREDICTION_RESULT = null;
+const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v=1";
 const MIN_FLAG_NUMBERS = 5;
 const GRAPH_IDLE_MS = 30_000;
 const GRAPH_BUILD_LIMIT_MS = 120_000;

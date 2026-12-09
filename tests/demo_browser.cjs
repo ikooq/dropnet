@@ -109,6 +109,15 @@ async function checkPath(page, steps) {
   await page.locator("#prereg").getByRole("heading", { name: "Forward test with frozen rules" }).waitFor();
   assert.match(await page.locator("#prereg-lede").innerText(), /includes some dates before\s+the public freeze/);
   assert.equal(await page.locator("#prereg-tests li").count(), 3);
+  const resultFile = path.join(__dirname, "../docs/prediction/result-2026-12-08.json");
+  const statuses = await page.locator("#prereg-tests b").allTextContents();
+  if (fs.existsSync(resultFile)) {
+    const published = JSON.parse(fs.readFileSync(resultFile, "utf8"));
+    published.hypotheses.forEach((h, i) =>
+      assert(statuses[i].startsWith(h.passed ? "Passed:" : "Failed:"), `${h.id} disagrees with archived result`));
+  } else {
+    assert(statuses.every((status) => status === "Awaiting verified result"));
+  }
   steps.push("forward test");
   await checkCypherAnnouncements(page);
   steps.push("Cypher");
@@ -700,8 +709,11 @@ async function run(browser, engine, profile, injected) {
       ? console.filter((line) => /ERR_ABORTED|ERR_FAILED/.test(line)) : []);
     if (mode === "walkthrough") assert.deepEqual(requestFailures, []);
     if (["path", "walkthrough"].includes(mode)) {
-      assert.deepEqual(requests.filter((request) => /\/prediction\/result-2026-12-08\.json(?:\?|$)/.test(request)),
-        [], "An unpublished forward result was requested");
+      const published = /const PUBLISHED_PREDICTION_RESULT = "prediction\/result-2026-12-08\.json\?v=\d+";/.test(
+        fs.readFileSync(path.join(__dirname, "../docs/app.js"), "utf8"));
+      const resultRequests = requests.filter((request) => /\/prediction\/result-2026-12-08\.json(?:\?|$)/.test(request));
+      if (published) assert(resultRequests.length > 0, "A published forward result was not requested");
+      else assert.deepEqual(resultRequests, [], "An unpublished forward result was requested");
     }
     if (initialMainTop !== undefined) assert.equal(await mainTop(), initialMainTop, "Worker startup moved the page header");
     if (sameOriginOnly) assert.deepEqual(requests.filter((request) => foreign(new URL(request))), []);

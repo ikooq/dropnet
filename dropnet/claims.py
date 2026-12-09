@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
@@ -182,6 +183,44 @@ def prediction_problems(root: Path, texts: dict[str, str]) -> list[str]:
         if not result.get("complete"):
             problems.append(f"{where}: a dry run is published as the result")
             continue
+        hashes = result.get("test_files_sha256")
+        if not isinstance(hashes, dict) or not hashes:
+            problems.append(f"{where}: missing test-file SHA-256 hashes")
+        else:
+            for name, digest in hashes.items():
+                path = root / "data/ftc/after-freeze" / name
+                if not path.is_file():
+                    problems.append(f"{where}: missing archived FTC file {name}")
+                    continue
+                import gzip
+                try:
+                    actual = hashlib.sha256(gzip.decompress(path.read_bytes())).hexdigest()
+                except (OSError, EOFError):
+                    actual = None
+                if actual != digest:
+                    problems.append(f"{where}: FTC file hash differs for {name}")
+        snapshot = root / "data/ftc/after-freeze/source-snapshot.json"
+        if not snapshot.is_file():
+            problems.append(f"{where}: missing FTC source snapshot")
+        else:
+            source = json.loads(snapshot.read_text(encoding="utf-8"))
+            if source.get("file_sha256") != hashes:
+                problems.append(f"{where}: source snapshot hashes differ")
+            expected = sorted(name for name in source.get("index_files", [])
+                              if manifest["training"]["last_file"] <
+                              name.removeprefix("DNC_Complaint_Numbers_")[:10] <= result.get("available_on", ""))
+            if source.get("selected_files") != expected or result.get("test_files") != expected:
+                problems.append(f"{where}: source index and scored files differ")
+            try:
+                captured = datetime.fromisoformat(source["captured_at"])
+                if captured.tzinfo is None or captured.astimezone(timezone(timedelta(hours=-5))).date().isoformat() <= result["available_on"]:
+                    raise ValueError("source capture precedes cutoff")
+            except (KeyError, TypeError, ValueError):
+                problems.append(f"{where}: source snapshot was not captured after the cutoff")
+        verdicts = result.get("hypotheses", [])
+        if {h.get("id") for h in verdicts} != {"H1", "H2", "H3"} or any(
+                not isinstance(h.get("passed"), bool) for h in verdicts):
+            problems.append(f"{where}: missing or unevaluable hypothesis verdict")
         f = result["filed_after_freeze"]
         want = (pct(f["shares"]["numbers_only"]), pct(f["shares"]["numbers_and_geographic_ranges"]),
                 f"{f['lift_geographic']}")

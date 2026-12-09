@@ -278,16 +278,20 @@ async function renderPrereg() {
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
   const f = res?.filed_after_freeze, c = res?.called_after_freeze;
   const seen = f && f.never_seen_numbers.complaints ? f.never_seen_numbers.in_a_frozen_geographic_range / f.never_seen_numbers.complaints : null;
+  const verdicts = new Map((res?.hypotheses || []).map((h) => [h.id, h]));
   const tests = [
-    ["Numbers + geographic ranges match at least 2× the complaints that numbers alone match", f && f.lift_geographic,
-      f && `${pct(f.shares.numbers_only)} → ${pct(f.shares.numbers_and_geographic_ranges)}, ${f.lift_geographic}×`, (v) => v >= 2],
-    ["The same holds for calls made after the training cutoff (Nov 18)", c && c.lift_geographic,
-      c && `${pct(c.shares.numbers_only)} → ${pct(c.shares.numbers_and_geographic_ranges)}, ${c.lift_geographic}×`, (v) => v >= 2],
-    ["At least 10% of complaints about never-seen numbers fall in a frozen geographic range", seen,
-      seen !== null && pct(seen), (v) => v >= 0.1],
+    ["H1", "Numbers + geographic ranges match at least 2× the complaints that numbers alone match", f,
+      f && `${pct(f.shares.numbers_only)} → ${pct(f.shares.numbers_and_geographic_ranges)}, ${verdicts.get("H1")?.value}×`],
+    ["H2", "The same holds for calls made after the training cutoff (Nov 18)", c,
+      c && `${pct(c.shares.numbers_only)} → ${pct(c.shares.numbers_and_geographic_ranges)}, ${verdicts.get("H2")?.value}×`],
+    ["H3", "At least 10% of complaints about never-seen numbers fall in a frozen geographic range", f,
+      seen !== null && pct(seen)],
   ];
-  $("#prereg-tests").innerHTML = tests.map(([t, v, shown, pass]) => {
-    const st = v === null || v === undefined ? ["pending", "Awaiting verified result"] : pass(v) ? ["pass", `Passed: ${shown}`] : ["fail", `Failed: ${shown}`];
+  $("#prereg-tests").innerHTML = tests.map(([id, t, data, shown]) => {
+    const verdict = verdicts.get(id)?.passed;
+    const st = !data || verdict === undefined ? ["pending", "Awaiting verified result"]
+      : verdict === null ? ["pending", "Not evaluable: denominator is zero"]
+      : verdict ? ["pass", `Passed: ${shown}`] : ["fail", `Failed: ${shown}`];
     return `<li><span>${esc(t)}</span><b class="status ${st[0]}">${esc(st[1])}</b></li>`;
   }).join("");
   $("#prereg-proof").innerHTML = `SHA-256 of the frozen range list: <code>${fr.ranges_sha256.slice(0, 16)}…</code>

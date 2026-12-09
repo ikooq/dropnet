@@ -40,6 +40,17 @@ jobs:
       - name: Tests
         run: python -m pytest -q -rs
 
+      - name: Check published claims and source hashes
+        if: matrix.python-version == '3.14'
+        run: python -m dropnet check-claims --graph --submission
+
+      - name: Re-score published forward result from archived FTC files
+        if: matrix.python-version == '3.14'
+        run: |
+          if [ -f docs/prediction/result-2026-12-08.json ]; then
+            python -m scripts.preregister verify --prediction docs/prediction --test-dir data/ftc/after-freeze
+          fi
+
       - name: Reproduce the review queue replay
         if: matrix.python-version == '3.14'
         run: python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage

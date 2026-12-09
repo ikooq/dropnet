@@ -1,5 +1,8 @@
 import gzip
+import hashlib
 import importlib.util
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -20,6 +23,18 @@ def write(folder: Path, day: str, rows: list[str]):
 
 def row(number: str, day: str, consumer_npa: str = "212") -> str:
     return f"{number},{day} 10:00:00,{day} 09:00:00,Denver,Colorado,{consumer_npa},Other,Y"
+
+
+def snapshot(test: Path, after: str, through: str = "2026-12-08"):
+    files = sorted(p for p in test.glob("*.csv.gz") if after < pre._file_day(p) <= through)
+    html = "".join(f'<a href="/sites/default/files/{p.name.removesuffix(".gz")}">file</a>' for p in files)
+    (test / "source-index.html.gz").write_bytes(gzip.compress(html.encode(), mtime=0))
+    data = {"index_url": "https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data",
+            "index_archive": "source-index.html.gz", "index_sha256": hashlib.sha256(html.encode()).hexdigest(),
+            "captured_at": "2026-12-09T05:01:00+00:00",
+            "index_files": [p.name for p in files], "selected_files": [p.name for p in files],
+            "file_sha256": {p.name: hashlib.sha256(gzip.decompress(p.read_bytes())).hexdigest() for p in files}}
+    (test / "source-snapshot.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 def test_freeze_then_check_scores_only_later_files(tmp_path):
@@ -73,6 +88,8 @@ def test_check_computes_the_hypotheses_and_marks_a_dry_run(tmp_path):
     assert h["H1"]["value"] == 2.0 and h["H1"]["passed"] is True       # 2 of 3 vs 1 of 3: exactly 2x passes
     assert h["H3"]["value"] == 0.5 and h["H3"]["passed"] is True       # 1 of 2 never-seen numbers in a frozen range
     assert pre.check(pred, test, today="2026-12-08")["complete"] is False
+    assert pre.check(pred, test, today="2026-12-09")["complete"] is False
+    snapshot(test, "2026-11-11")
     assert pre.check(pred, test, today="2026-12-09")["complete"] is True
 
 
@@ -95,16 +112,21 @@ def test_dry_run_cannot_write_into_the_prediction_folder(tmp_path):
 
 
 def test_complete_run_writes_the_file_the_site_reads(tmp_path):
-    import json
     pred, test = frozen_example(tmp_path)
+    snapshot(test, "2026-11-11")
     final = pre.check(pred, test, today="2026-12-09")
     result_file, report_file = pre.write_outputs(final, pred, pred)
     data = json.loads(result_file.read_text(encoding="utf-8"))
     # docs/app.js reads these fields from prediction/result-2026-12-08.json
     for side in ("filed_after_freeze", "called_after_freeze"):
         assert {"complaints", "shares", "lift_geographic", "never_seen_numbers"} <= set(data[side])
-    assert not any(k.endswith("sha256") for k in data)
+    assert data["test_files_sha256"] == final["test_files_sha256"]
     assert "Dry run" not in report_file.read_text(encoding="utf-8") and "| H1:" in report_file.read_text(encoding="utf-8")
+    pre.verify_published(pred, test)
+    data["hypotheses"][0]["passed"] = False
+    result_file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(SystemExit, match="differs from archived"):
+        pre.verify_published(pred, test)
 
 
 def test_frozen_problems_reports_changed_and_missing_files(tmp_path):
@@ -120,7 +142,6 @@ def test_the_published_prediction_folder_is_unchanged():
 
 
 def test_strict_post_freeze_cohort_is_separate_and_does_not_change_the_verdicts(tmp_path):
-    import json
     pred, test = frozen_example(tmp_path)
     write(test, "2026-11-14", [row("3035559996", "2026-11-13"), row("4155550001", "2026-11-13")])
     manifest = pred / "manifest.json"
@@ -135,3 +156,54 @@ def test_strict_post_freeze_cohort_is_separate_and_does_not_change_the_verdicts(
     assert "Filed after the training cutoff (Nov 10)" in text and "Called after the training cutoff (Nov 10)" in text
     assert "Filed after the freeze (Nov 12), secondary" in text
     assert "Filed after the freeze |" not in text
+
+
+def test_hypotheses_compare_unrounded_counts():
+    filed = {"hits": {"numbers_only": 1000, "numbers_and_geographic_ranges": 1999},
+             "lift_geographic": 2.0,
+             "never_seen_numbers": {"complaints": 10, "in_a_frozen_geographic_range": 1}}
+    called = {**filed, "hits": {"numbers_only": 1000, "numbers_and_geographic_ranges": 2000}}
+    h = {item["id"]: item for item in pre.hypotheses(filed, called)}
+    assert h["H1"]["passed"] is False and h["H1"]["value"] == 1.999
+    assert h["H2"]["passed"] is True and h["H3"]["passed"] is True
+
+
+def test_snapshot_missing_or_mismatched_blocks_published_output(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    result = pre.check(pred, test, today="2026-12-09")
+    assert result["complete"] is False
+    with pytest.raises(SystemExit, match="refusing"):
+        pre.write_outputs(result, pred, pred)
+    snapshot(test, "2026-11-11")
+    source = test / "source-snapshot.json"
+    metadata = json.loads(source.read_text(encoding="utf-8"))
+    metadata["file_sha256"][metadata["selected_files"][0]] = "0" * 64
+    source.write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(SystemExit, match="hash"):
+        pre.check(pred, test, today="2026-12-09")
+
+
+def test_actual_evaluation_rejects_a_partial_index(tmp_path):
+    pred = Path(__file__).parents[1] / "docs/prediction"
+    test = tmp_path / "test"
+    write(test, "2026-11-20", [row("3035559997", "2026-11-20")])
+    snapshot(test, "2026-11-19")
+    with pytest.raises(SystemExit, match="missing an expected weekday"):
+        pre.check(pred, test, today="2026-12-09")
+
+
+def test_future_created_day_is_rejected(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    write(test, "2026-12-08", [row("3035559997", "2026-12-09")])
+    with pytest.raises(SystemExit, match="filing date"):
+        pre.check(pred, test, today="2026-12-09")
+
+
+def test_zero_baseline_does_not_publish_a_pending_verdict(tmp_path):
+    pred, test = frozen_example(tmp_path)
+    write(test, "2026-11-13", [row("4155550000", "2026-11-12")])
+    snapshot(test, "2026-11-11")
+    result = pre.check(pred, test, today="2026-12-09")
+    assert result["hypotheses"][0]["passed"] is None
+    with pytest.raises(SystemExit, match="not evaluable"):
+        pre.write_outputs(result, pred, pred)

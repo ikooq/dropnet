@@ -72,7 +72,8 @@ async function runReal(browser) {
     const liveHTML = await (await page.request.get(url)).text();
     assert(liveHTML.includes(`src="${expectedScript[1]}"`), "The deployed HTML has an older app.js version");
     const source = await (await page.request.get(new URL(expectedScript[1], url).href)).text();
-    assert.equal(source, expectedSource, "The deployed app.js differs from this checkout");
+    assert.equal(source.replace(/\r\n/g, "\n"), expectedSource.replace(/\r\n/g, "\n"),
+      "The deployed app.js differs from this checkout");
     const match = expectedSource.match(/const PUBLISHED_PREDICTION_RESULT = (null|"[^"]+");/);
     assert(match, "Published prediction URL declaration is missing");
     await page.goto(new URL("#prereg", url).href);

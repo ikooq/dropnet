@@ -170,6 +170,10 @@ async function checkReview(page, context, steps) {
   const response = await context.request.get(new URL("data/graph.json", url).href);
   assert(response.ok());
   const graph = await response.json();
+  await page.waitForFunction(() => document.querySelector("#eval-note")?.textContent.includes("simple ranking covered more complaints"));
+  const comparison = await page.locator("#eval-note").innerText();
+  assert.match(comparison, /false-positive impact is unknown/);
+  assert.match(comparison, /post-hoc forward control also favored the simple ranking/);
   const panel = page.locator("#review-decision");
   const facts = panel.locator("[data-review-facts] li:visible");
   const labels = { DEBT: "Debt relief", OTHER: "Other", IMPOSTER_GOV: "Impersonation", NONE: "No subject", DROPPED: "Dropped call" };

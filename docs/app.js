@@ -187,18 +187,18 @@ function renderStatic() {
     const max = Math.max(ev.dropnet.coverage, ev.blocklist_all_seen.coverage);
     $("#eval-caption").innerHTML = `Rules learned from the ${fmt(ev.train_reports)} reports before ${day(ev.split_day)}, then
       tested on the ${fmt(ev.test_reports)} that came after.`;
-    $("#eval-bars").innerHTML = hbar(`Block every number ever reported`, ev.blocklist_all_seen.coverage, max)
-      + hbar(`Block numbers with 2+ reports`, ev.baseline.coverage, max)
-      + (ev.dropnet_geographic ? hbar(`Dropnet: also block ${fmt(ev.dropnet_geographic.block_rules)} local ranges`, ev.dropnet_geographic.coverage, max, true) : "")
-      + (ev.naive_geographic ? hbar(`Naive: same number of local ranges`, ev.naive_geographic.coverage, max) : "")
-      + hbar(`Dropnet: plus toll-free ranges`, ev.dropnet.coverage, max, true);
+    $("#eval-bars").innerHTML = hbar(`Every previously reported number`, ev.blocklist_all_seen.coverage, max)
+      + hbar(`Numbers with 2+ reports`, ev.baseline.coverage, max)
+      + (ev.dropnet_geographic ? hbar(`Dropnet: ${fmt(ev.dropnet_geographic.block_rules)} geographic ranges added`, ev.dropnet_geographic.coverage, max, true) : "")
+      + (ev.naive_geographic ? hbar(`Simple count ranking: same range budget`, ev.naive_geographic.coverage, max) : "")
+      + hbar(`Dropnet: geographic and toll-free ranges`, ev.dropnet.coverage, max, true);
     const rb = ev.robustness;
     $("#eval-note").innerHTML = `${fmt(ev.dropnet.new_numbers_caught)} later reports matched numbers not previously reported.${rb ? ` We repeated the test from ${rb.rolling_summary.splits} different start days: Dropnet matched at
       least ${rb.rolling_summary.min_lift.toFixed(1)} times as many reports every time, ${rb.rolling_summary.median_lift.toFixed(1)} times typically.` : ""}${ev.early_warning ? ` Replayed day by day, ${fmt(ev.early_warning.numbers_first_seen_after_flag)} numbers
       first appeared in a range that was already flagged, a median of ${ev.early_warning.days_first_complaint_to_flag.median} days after its first complaint.` : ""} The price: a range rule can affect up to
-      10,000 numbers; legitimate-call impact is unknown.`;
+      10,000 numbers. FTC complaints lack independent labels for legitimate calls, so false-positive impact is unknown.`;
     if (ev.naive_geographic) {
-      $("#eval-note").innerHTML += ` At the same geographic prefix budget, Dropnet matched ${ev.dropnet_geographic.matches_per_million_numbers.toFixed(1)} complaints per million possible numbers and the naive ranking matched ${ev.naive_geographic.matches_per_million_numbers.toFixed(1)}.`;
+      $("#eval-note").innerHTML += ` At the same geographic prefix budget, the simple count ranking matched ${pct(ev.naive_geographic.coverage)} of later complaints versus ${pct(ev.dropnet_geographic.coverage)} for Dropnet. The simple ranking covered more complaints in this hold-out; the graph adds context for manual review, not a measured coverage advantage. Neither method measures fraud or prevented calls. <a href="https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts">The separate post-hoc forward control also favored the simple ranking.</a>`;
     }
   }
   $("#spoof-bars").innerHTML = data.profile.filter((p) => p.reports > 1000).sort((a, b) => b.neighbor_share - a.neighbor_share)

@@ -14,7 +14,7 @@ const rangeReports = (all, eligible) => `${fmt(all)} all reports${eligible == nu
 const LABEL = { DEBT: "Debt relief", IMPOSTER_GOV: "Impersonation", MEDICAL: "Medical", OTHER: "Other", DROPPED: "Dropped call",
   NONE: "No subject", WARRANTY: "Warranty", HOME: "Home improvement", TRAVEL: "Travel", PRIZES: "Prizes", ENERGY: "Energy",
   TECH: "Tech support", WORK: "Work from home" };
-const DATA_V = 22;  // bump with the data files so browsers and the Pages cache fetch fresh copies
+const DATA_V = 23;  // bump with the data files so browsers and the Pages cache fetch fresh copies
 // Set this URL in the same release that publishes the verified, complete result.
 const PUBLISHED_PREDICTION_RESULT = "prediction/result-2026-12-08.json?v=1";
 const MIN_FLAG_NUMBERS = 5;
@@ -187,18 +187,18 @@ function renderStatic() {
     const max = Math.max(ev.dropnet.coverage, ev.blocklist_all_seen.coverage);
     $("#eval-caption").innerHTML = `Rules learned from the ${fmt(ev.train_reports)} reports before ${day(ev.split_day)}, then
       tested on the ${fmt(ev.test_reports)} that came after.`;
-    $("#eval-bars").innerHTML = hbar(`Block every number ever reported`, ev.blocklist_all_seen.coverage, max)
-      + hbar(`Block numbers with 2+ reports`, ev.baseline.coverage, max)
-      + (ev.dropnet_geographic ? hbar(`Dropnet: also block ${fmt(ev.dropnet_geographic.block_rules)} local ranges`, ev.dropnet_geographic.coverage, max, true) : "")
-      + (ev.naive_geographic ? hbar(`Naive: same number of local ranges`, ev.naive_geographic.coverage, max) : "")
-      + hbar(`Dropnet: plus toll-free ranges`, ev.dropnet.coverage, max, true);
+    $("#eval-bars").innerHTML = hbar(`Every previously reported number`, ev.blocklist_all_seen.coverage, max)
+      + hbar(`Numbers with 2+ reports`, ev.baseline.coverage, max)
+      + (ev.dropnet_geographic ? hbar(`Dropnet: ${fmt(ev.dropnet_geographic.block_rules)} geographic ranges added`, ev.dropnet_geographic.coverage, max, true) : "")
+      + (ev.naive_geographic ? hbar(`Simple count ranking: same range budget`, ev.naive_geographic.coverage, max) : "")
+      + hbar(`Dropnet: geographic and toll-free ranges`, ev.dropnet.coverage, max, true);
     const rb = ev.robustness;
     $("#eval-note").innerHTML = `${fmt(ev.dropnet.new_numbers_caught)} later reports matched numbers not previously reported.${rb ? ` We repeated the test from ${rb.rolling_summary.splits} different start days: Dropnet matched at
       least ${rb.rolling_summary.min_lift.toFixed(1)} times as many reports every time, ${rb.rolling_summary.median_lift.toFixed(1)} times typically.` : ""}${ev.early_warning ? ` Replayed day by day, ${fmt(ev.early_warning.numbers_first_seen_after_flag)} numbers
       first appeared in a range that was already flagged, a median of ${ev.early_warning.days_first_complaint_to_flag.median} days after its first complaint.` : ""} The price: a range rule can affect up to
-      10,000 numbers; legitimate-call impact is unknown.`;
+      10,000 numbers. FTC complaints lack independent labels for legitimate calls, so false-positive impact is unknown.`;
     if (ev.naive_geographic) {
-      $("#eval-note").innerHTML += ` At the same geographic prefix budget, Dropnet matched ${ev.dropnet_geographic.matches_per_million_numbers.toFixed(1)} complaints per million possible numbers and the naive ranking matched ${ev.naive_geographic.matches_per_million_numbers.toFixed(1)}.`;
+      $("#eval-note").innerHTML += ` At the same geographic prefix budget, the simple count ranking matched ${pct(ev.naive_geographic.coverage)} of later complaints versus ${pct(ev.dropnet_geographic.coverage)} for Dropnet. The simple ranking covered more complaints in this hold-out; the graph adds context for manual review, not a measured coverage advantage. Neither method measures fraud or prevented calls. <a href="https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts">The separate post-hoc forward control also favored the simple ranking.</a>`;
     }
   }
   $("#spoof-bars").innerHTML = data.profile.filter((p) => p.reports > 1000).sort((a, b) => b.neighbor_share - a.neighbor_share)
@@ -866,8 +866,9 @@ function reviewSummary(range, lookup, hit, context) {
     `Dropnet manual review · ${rangeOf(range)}`,
     `FTC complaint filings: ${first} to ${last}.`,
     blockInfo ? "Review lead: the range met the complaint concentration threshold."
-      : "The range did not meet the complaint concentration threshold in this snapshot.",
+      : "Below this range rule's threshold in this snapshot; this is not a finding that the number is safe.",
     `Range evidence: ${fmt(rows.length)} distinct reported numbers and ${fmt(totalReports(rows))} complaints. The checked number appears in ${fmt(hit?.reports)} complaints.`,
+    "Range-wide action could affect up to 10,000 numbers. FTC complaint data have no independent legitimate-call labels, so false-positive impact cannot be estimated. Do not automatically block a range from this lead.",
   ];
   if (blockInfo) lines.push(`${fmt(blockInfo.numbers)} distinct numbers and ${fmt(blockInfo.reports)} complaints counted toward flagging.`);
   if (dates) lines.push(flagDateText(dates));
@@ -893,13 +894,14 @@ function renderReviewDecision(output, range, lookup, hit, context) {
   const qualifying = blockInfo?.numbers ?? rows.filter(([, report]) => report.eligible).length;
   const threshold = `${fmt(qualifying)} distinct numbers had complaints where the caller and consumer area codes differ. The threshold is ${MIN_FLAG_NUMBERS}.`;
   output.querySelector("#lookup-dates").insertAdjacentHTML("beforebegin", `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
-    <h2 id="review-title">${blockInfo ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
+    <h2 id="review-title">${blockInfo ? "Why this range is worth a manual review" : "Below this range rule's threshold"}</h2>
     ${blockInfo ? `<ul data-review-facts>
       <li>${threshold}</li>
       <li>${fmt(blockInfo.reports)} of ${fmt(totalReports(rows))} reports were used for flagging.</li>
       <li data-review-context>FTC complaints for the checked number: ${fmt(hit?.reports)}.</li>
       <li data-review-categories hidden></li>
-    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short.</p>`}
+    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short. This threshold does not show that a number is safe.</p>`}
+    <p class="caution">A range-wide action could affect up to 10,000 numbers. Do not act on a whole range automatically from this lead.</p>
     <h3>Next steps</h3>
     <div class="review-actions">
       ${blockInfo ? '<a data-review-full href="https://github.com/ikooq/dropnet#run-locally">Inspect this range in the full app</a>' : ""}

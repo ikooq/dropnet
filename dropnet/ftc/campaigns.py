@@ -19,7 +19,8 @@ REPEAT_MIN_REPORTS = 100
 REPEATED_NUMBER_MIN_REPORTS = 3
 CAUTION = ("FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a "
            "possible indicator, not proof of spoofing or of the owner's identity or conduct. "
-           "A reported range does not establish a common operator. Do not blame a number's owner.")
+           "A reported range does not establish a common operator. Do not blame a number's owner. "
+           "FTC complaint data have no independent legitimate-call labels, so false-positive impact cannot be estimated.")
 
 # Compatibility: verdict names are retained for existing clients; they describe heuristics, not verified facts.
 ADVICE = {

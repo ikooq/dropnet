@@ -170,6 +170,10 @@ async function checkReview(page, context, steps) {
   const response = await context.request.get(new URL("data/graph.json", url).href);
   assert(response.ok());
   const graph = await response.json();
+  await page.waitForFunction(() => document.querySelector("#eval-note")?.textContent.includes("simple ranking covered more complaints"));
+  const comparison = await page.locator("#eval-note").innerText();
+  assert.match(comparison, /false-positive impact is unknown/);
+  assert.match(comparison, /post-hoc forward control also favored the simple ranking/);
   const panel = page.locator("#review-decision");
   const facts = panel.locator("[data-review-facts] li:visible");
   const labels = { DEBT: "Debt relief", OTHER: "Other", IMPOSTER_GOV: "Impersonation", NONE: "No subject", DROPPED: "Dropped call" };
@@ -186,6 +190,8 @@ async function checkReview(page, context, steps) {
     const categories = range.subjects.map((code) => labels[code]).join(", ");
     await facts.getByText(`Leading complaint categories (${range.subjects.length}): ${categories}.`, { exact: true }).waitFor();
     await panel.getByText(/FTC reports are unverified complaints/).waitFor();
+    await panel.getByText(/A range-wide action could affect up to 10,000 numbers/).waitFor();
+    await panel.getByText(/no independent legitimate-call labels.*false-positive impact cannot be estimated/).waitFor();
     assert.equal(await facts.count(), 4);
     assert.doesNotMatch(await panel.innerText(), /\b(block|fraud|scam|scammer)\b/i);
     assert.doesNotMatch(await panel.innerText(), /Flagged on|first reported after/);
@@ -211,8 +217,9 @@ async function checkReview(page, context, steps) {
   await graphHeading(page, "771-999").waitFor();
   steps.push("keyboard");
   await enterNumber(page, "785-570-0453");
-  await panel.getByRole("heading", { name: "Not enough for a review" }).waitFor();
+  await panel.getByRole("heading", { name: "Below this range rule's threshold" }).waitFor();
   await panel.getByText(/3 distinct numbers.*threshold is 5.*2 short/).waitFor();
+  await panel.getByText(/This threshold does not show that a number is safe/).waitFor();
   assert.doesNotMatch(await panel.innerText(), /\b(block|fraud|scam|scammer)\b/i);
   steps.push("785570");
 }
@@ -389,7 +396,7 @@ async function checkStudy(page, steps) {
       await page.locator("#grid-cap b").getByText(range + "-xxxx", { exact: true }).waitFor();
       if (task.type === "range") {
         await page.locator("#grid-cap").getByText(new RegExp(`${task.answer.numbers} of its 10,000 numbers`)).waitFor();
-        const decision = task.answer.flagged ? "Why this range is worth a manual review" : "Not enough for a review";
+        const decision = task.answer.flagged ? "Why this range is worth a manual review" : "Below this range rule's threshold";
         await page.locator("#review-decision").getByRole("heading", { name: decision }).waitFor();
       } else {
         const result = page.locator("#lookup-numbering");
@@ -602,6 +609,7 @@ async function checkRecovery(page, context, steps) {
   await summaryField.waitFor();
   const summary = await summaryField.inputValue();
   assert.match(summary, /FRACTEL, LLC/);
+  assert.match(summary, /false-positive impact cannot be estimated/);
   assert.match(summary, /No related range was verified/);
   assert.doesNotMatch(summary, /689-999|771-999-0716/);
   assert(await summaryField.evaluate((node) => node === document.activeElement));

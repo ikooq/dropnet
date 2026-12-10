@@ -170,18 +170,19 @@ async function loadReal() {
     const max = Math.max(ev.dropnet.coverage, ev.blocklist_all_seen.coverage);
     $("#eval-caption").innerHTML = `Rules learned from reports before ${esc(ev.split_day)} (${ev.train_reports.toLocaleString()}),
       scored on the ${ev.test_reports.toLocaleString()} reports that came after. Share of later-filed reports matching each rule set (not necessarily calls after the split):`;
-    $("#eval-bars").innerHTML = hbar(`Block every number ever reported (${ev.blocklist_all_seen.rules.toLocaleString()} rules)`, ev.blocklist_all_seen.coverage, max)
-      + hbar(`Blocklist: numbers with ≥2 reports (${ev.baseline.rules.toLocaleString()})`, ev.baseline.coverage, max)
+    $("#eval-bars").innerHTML = hbar(`Every previously reported number (${ev.blocklist_all_seen.rules.toLocaleString()} rules)`, ev.blocklist_all_seen.coverage, max)
+      + hbar(`Numbers with ≥2 reports (${ev.baseline.rules.toLocaleString()})`, ev.baseline.coverage, max)
       + (ev.dropnet_geographic ? hbar(`<b>Dropnet</b>, flagged geographic ranges only (+${ev.dropnet_geographic.block_rules.toLocaleString()})`, ev.dropnet_geographic.coverage, max, true) : "")
-      + (ev.naive_geographic ? hbar(`Naive: same number of geographic ranges`, ev.naive_geographic.coverage, max) : "")
+      + (ev.naive_geographic ? hbar(`Simple count ranking: same range budget`, ev.naive_geographic.coverage, max) : "")
       + hbar(`<b>Dropnet</b>, all flagged ranges incl. toll-free (+${ev.dropnet.block_rules.toLocaleString()})`, ev.dropnet.coverage, max, true)
-      + `<p class="muted">${ev.dropnet.new_numbers_caught.toLocaleString()} matching reports involved numbers absent from training. The price: a
-        block rule can affect up to 10,000 possible numbers in its range (${(ev.dropnet.numbers_blocked / 1e6).toFixed(1)} M numbers vs
-        ${ev.baseline.numbers_blocked.toLocaleString()} for the blocklist), and toll-free ranges are shared by many businesses — legitimate-call impact is unknown.</p>`;
+      + `<p class="muted">${ev.dropnet.new_numbers_caught.toLocaleString()} matching reports involved numbers absent from training. A
+        range-wide action could affect up to 10,000 possible numbers (${(ev.dropnet.numbers_blocked / 1e6).toFixed(1)} M across these rules vs
+        ${ev.baseline.numbers_blocked.toLocaleString()} for repeat numbers). FTC complaints lack independent labels for legitimate calls, so false-positive impact is unknown.</p>`;
     if (ev.naive_geographic) {
-      $("#eval-bars").innerHTML += `<p class="muted">At the same geographic prefix budget, matches per million possible numbers were
-        <b>${ev.dropnet_geographic.matches_per_million_numbers.toFixed(1)}</b> for Dropnet and
-        <b>${ev.naive_geographic.matches_per_million_numbers.toFixed(1)}</b> for the naive ranking.</p>`;
+      $("#eval-bars").innerHTML += `<p class="muted">At the same geographic prefix budget, the simple count ranking matched
+        <b>${pct(ev.naive_geographic.coverage)}</b> of later complaints versus <b>${pct(ev.dropnet_geographic.coverage)}</b> for Dropnet.
+        The simple ranking covered more complaints in this hold-out; the graph adds context for manual review, not a measured coverage advantage.
+        Neither method measures fraud or prevented calls.</p>`;
     }
   }
   const prof = s.profile.filter((p) => p.reports > 1000).sort((a, b) => b.neighbor_share - a.neighbor_share);
@@ -353,13 +354,14 @@ function reviewDecision(assessment) {
   const prefix = holder?.prefix_holder;
   const campaignAttr = `data-range-campaign="${esc(campaign)}"`;
   return `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
-    <h2 id="review-title">${campaign ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
+    <h2 id="review-title">${campaign ? "Why this range is worth a manual review" : "Below this range rule's threshold"}</h2>
     ${campaign ? `<ul data-review-facts>
       <li>${threshold}</li>
       <li data-review-reports hidden></li>
       <li>FTC complaints for the checked number: ${carrierCount.format(reports)}.</li>
       ${prefix ? `<li data-review-holder>${carrierCount.format(prefix.flagged_ranges_held)} flagged ranges held by this carrier group.</li>` : ""}
-    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short.</p>`}
+    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short. This threshold does not show that a number is safe.</p>`}
+    <p class="caution">A range-wide action could affect up to 10,000 numbers. Do not act on a whole range automatically from this lead.</p>
     <h3>Next steps</h3>
     <div class="review-actions">
       ${campaign ? `<button type="button" ${campaignAttr}>Open range ${esc(fmtRange(assessment.block))} in graph</button>

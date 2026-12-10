@@ -317,6 +317,58 @@ def verify_published(pred: Path, test_dir: Path) -> None:
     _verified_evaluation(pred, test_dir, _load(pred))
 
 
+def _rank_geographic(numbers, budget: int) -> set[str]:
+    counts = Counter(n[:6] for n in numbers if n[:3] not in TOLL_FREE)
+    return set(sorted(counts, key=lambda b: (-counts[b], b))[:budget])
+
+
+def training_selection(pred: Path, dirs: list[Path]) -> dict:
+    """Compare prefix selections using only the original, verified training files."""
+    manifest, _, _, geographic, seen = _load(pred)
+    budget = len(geographic)
+    if budget == 0 or budget != manifest["frozen"]["geographic_ranges"]:
+        raise SystemExit("The frozen geographic range budget is missing or inconsistent")
+    expected = manifest["training_files_sha256"]
+    paths = {}
+    for directory in dirs:
+        for path in directory.glob("*.csv.gz"):
+            if path.name not in expected:
+                continue
+            if path.name in paths:
+                raise SystemExit(f"Training archive appears twice: {path.name}")
+            paths[path.name] = path
+    for name, digest in sorted(expected.items()):
+        if name not in paths:
+            raise SystemExit(f"Missing frozen training archive: {name}")
+        if hashlib.sha256(gzip.decompress(paths[name].read_bytes())).hexdigest() != digest:
+            raise SystemExit(f"Frozen training archive changed: {name}")
+
+    reports = _reports(paths.values())
+    if {r.number for r in reports} != seen:
+        raise SystemExit("Training archives do not reproduce the frozen seen-number list")
+    eligible = {r.number for r in reports if not r.neighbor}
+    eligible_counts = Counter(n[:6] for n in eligible if n[:3] not in TOLL_FREE)
+    min_numbers = manifest["rule"]["min_distinct_numbers_per_range"]
+    if {b for b, count in eligible_counts.items() if count >= min_numbers} != geographic:
+        raise SystemExit("Training archives do not reproduce the frozen geographic range list")
+
+    naive = _rank_geographic(seen, budget)
+    without_matches = _rank_geographic(eligible, budget)
+    return {
+        "analysis": "Training selection only. No estimate of fraud, analyst accuracy, or future coverage.",
+        "training_files": len(paths),
+        "training_cutoff": manifest["training"]["last_filing_day"],
+        "range_budget_per_method": budget,
+        "selected_by_both": len(naive & geographic),
+        "naive_only": len(naive - geographic),
+        "dropnet_only": len(geographic - naive),
+        "naive_selected_lost_when_area_code_matches_excluded": len(naive - without_matches),
+        "naive_selected_below_dropnet_minimum_without_matches": sum(
+            eligible_counts[b] < min_numbers for b in naive
+        ),
+    }
+
+
 def compare_naive(pred: Path, test_dir: Path) -> dict:
     """Score a post-hoc equal-prefix-budget control on the verified forward cohorts."""
     frozen = _load(pred)
@@ -327,10 +379,9 @@ def compare_naive(pred: Path, test_dir: Path) -> dict:
         raise SystemExit("The frozen geographic range budget is missing or inconsistent")
 
     # The archived seen-number list covers every distinct training number, including area-code matches.
-    counts = Counter(n[:6] for n in seen if n[:3] not in TOLL_FREE)
-    if len(counts) < budget:
+    naive = _rank_geographic(seen, budget)
+    if len(naive) < budget:
         raise SystemExit("Fewer geographic training prefixes than the frozen range budget")
-    naive = set(sorted(counts, key=lambda b: (-counts[b], b))[:budget])
 
     def coverage(records, ranges):
         hits = sum(r.number in numbers or r.number[:6] in ranges for r in records)
@@ -369,6 +420,9 @@ if __name__ == "__main__":
     n = sub.add_parser("compare-naive", help="print a post-hoc comparison against an equal-budget geographic ranking")
     n.add_argument("--prediction", type=Path, required=True)
     n.add_argument("--test-dir", type=Path, required=True)
+    d = sub.add_parser("training-selection", help="compare prefix selections on verified training files only")
+    d.add_argument("--prediction", type=Path, required=True)
+    d.add_argument("dirs", nargs="+", type=Path)
     a = ap.parse_args()
     if a.cmd == "freeze":
         result = freeze(a.dirs, a.out)
@@ -381,6 +435,8 @@ if __name__ == "__main__":
         raise SystemExit(0)
     elif a.cmd == "compare-naive":
         result = compare_naive(a.prediction, a.test_dir)
+    elif a.cmd == "training-selection":
+        result = training_selection(a.prediction, a.dirs)
     else:
         result = check(a.prediction, a.test_dir)
         if a.out_dir:

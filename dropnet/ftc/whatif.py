@@ -14,6 +14,7 @@ import relate
 
 from .. import store
 from ..store import rows
+from .campaigns import CAUTION
 
 
 def _clean(values, n: int, what: str) -> list[str]:
@@ -79,6 +80,7 @@ def export_case(conn: relate.Connection, campaign_id: str, out: Path) -> dict:
     if not camp:
         raise KeyError(campaign_id)
     props = dict(camp[0]["c"].items())
+    props["caution"] = CAUTION
     data = rows(conn, """
         MATCH (c:FtcCampaign {id: $id})-[:USES_BLOCK|USES_NUMBER]->(t)
         OPTIONAL MATCH (t)<-[:IN_BLOCK]-(bn:Number)

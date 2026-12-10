@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dropnet"
 version = "0.1.0"
-description = "Scattered fraud complaints -> one connected case, on an embedded Relate graph."
+description = "Explore FTC unwanted-call complaints and NANPA range holders in an embedded Relate graph."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

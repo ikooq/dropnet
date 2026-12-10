@@ -35,6 +35,9 @@ def test_export_case_single_file(g, tmp_path):  # noqa: F811
     stats = whatif.export_case(g, "POOL-866771", out)
     assert stats == {"reports": 19, "numbers": 7, "blocks": 1}
     c = store.open_store(out, read_only=True)
+    caution = store.rows(c, "MATCH (case:FtcCampaign {id: 'POOL-866771'}) RETURN case.caution AS caution")[0]["caution"]
+    assert caution == campaigns.CAUTION
+    assert "false-positive impact cannot be estimated" in caution
     assert store.rows(c, "MATCH (:FtcCampaign {id: 'POOL-866771'})-[:USES_BLOCK]->(b:Block)<-[:IN_BLOCK]-(n:Number)"
                          "<-[:FROM_NUMBER]-(r:Report) RETURN count(r) AS n")[0]["n"] == 19
     c.close()

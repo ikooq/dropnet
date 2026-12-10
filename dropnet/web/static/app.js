@@ -353,13 +353,14 @@ function reviewDecision(assessment) {
   const prefix = holder?.prefix_holder;
   const campaignAttr = `data-range-campaign="${esc(campaign)}"`;
   return `<section id="review-decision" class="review-decision" aria-labelledby="review-title">
-    <h2 id="review-title">${campaign ? "Why this range is worth a manual review" : "Not enough for a review"}</h2>
+    <h2 id="review-title">${campaign ? "Why this range is worth a manual review" : "Below this range rule's threshold"}</h2>
     ${campaign ? `<ul data-review-facts>
       <li>${threshold}</li>
       <li data-review-reports hidden></li>
       <li>FTC complaints for the checked number: ${carrierCount.format(reports)}.</li>
       ${prefix ? `<li data-review-holder>${carrierCount.format(prefix.flagged_ranges_held)} flagged ranges held by this carrier group.</li>` : ""}
-    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short.</p>`}
+    </ul>` : `<p>${threshold} This range is ${MIN_FLAG_NUMBERS - qualifying} short. This threshold does not show that a number is safe.</p>`}
+    <p class="caution">A range-wide action could affect up to 10,000 numbers. Do not act on a whole range automatically from this lead.</p>
     <h3>Next steps</h3>
     <div class="review-actions">
       ${campaign ? `<button type="button" ${campaignAttr}>Open range ${esc(fmtRange(assessment.block))} in graph</button>

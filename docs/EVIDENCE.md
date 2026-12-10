@@ -1,6 +1,10 @@
 # Evidence index
 
-![Data flow: FTC, NANPA and FCC data into one Relate file, used by the app, the browser demo and agents](img/architecture.svg)
+![Data flow: FTC reports and NANPA assignments into Relate, with FCC complaints used separately for evaluation](img/architecture.svg)
+
+This diagram follows the FTC product. The repository also contains an archived synthetic complaint pipeline used for
+earlier research; it does not supply the FTC results or the public demo. FCC complaints are an independent cross-check,
+not records loaded into `data/ftc.rl`.
 
 Every number in the README and the submission, where it is stored, and how to reproduce it. Run the commands from the
 repository root after `pip install -e .`.
@@ -70,6 +74,21 @@ from watching prefixes, not from Dropnet's prefix ranking. Reproduce it with:
 
 ```text
 python -m scripts.preregister compare-naive --prediction docs/prediction --test-dir data/ftc/after-freeze
+```
+
+### How the area-code filter changes the selected prefixes
+
+Across the **29 frozen training files** through the Nov 18 filing cutoff, the two methods selected **3,909 of the same
+5,765 prefixes**. Each method selected another **1,856** prefixes absent from the other list. All **1,856** prefixes
+selected only by the simple ranking fell below the five-number threshold after matching-area-code complaints were
+excluded. Reapplying the simple ranking without those complaints also replaced **1,856** of its selections at the
+same budget. A number with both matching and other complaints still counts once after the filter.
+
+The diagnostic verifies the original training files against the manifest and reads no later complaints. It shows
+how much the filter changed the selection. Fraud rates, legitimate-call impact and analyst accuracy remain unmeasured.
+
+```text
+python -m scripts.preregister training-selection --prediction docs/prediction data/ftc/raw data/ftc/fresh-2026-11-18 data/ftc/fresh-2026-11-23
 ```
 
 ## FCC cross-check with a fair control

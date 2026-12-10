@@ -112,6 +112,7 @@ def test_ftc_number_and_mcp_report_the_same_assignments(client):
     assert assessment["holder"]["thousands_block_assignee"] == assignee
     assert tool["holder"] == {"prefix_holder": prefix, "thousands_block_assignee": assignee, "caution": numbering.CAUTION}
     assert tool["caution"] == assessment["caution"] and "Caller ID can be spoofed" in tool["caution"]
+    assert "false-positive impact cannot be estimated" in tool["caution"]
 
 
 def test_ftc_whatif_and_export(client, tmp_path, monkeypatch):

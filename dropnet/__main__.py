@@ -57,17 +57,17 @@ def cmd_eval(a: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     _utf8_stdout()
-    p = argparse.ArgumentParser(prog="dropnet", description="Scattered fraud complaints -> one connected case.")
+    p = argparse.ArgumentParser(prog="dropnet", description="Explore FTC unwanted-call complaints and NANPA range holders in Relate.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    b = sub.add_parser("build", help="generate synthetic data and (re)build the Relate snapshot")
+    b = sub.add_parser("build", help="archived synthetic research: generate and rebuild its separate snapshot")
     b.add_argument("--seed", type=int, default=1)
     b.add_argument("--n", type=int, default=250)
     b.add_argument("--hard", action="store_true")
     b.add_argument("--out", default=str(config.SNAPSHOT_PATH))
     b.set_defaults(fn=cmd_build)
 
-    e = sub.add_parser("eval", help="linking quality vs ground truth on held-out seeds")
+    e = sub.add_parser("eval", help="archived synthetic research: evaluate linking on held-out seeds")
     e.add_argument("--seeds", type=int, nargs="+", default=[2, 3, 4, 5])
     e.add_argument("--n", type=int, default=250)
     e.add_argument("--hard", action="store_true")

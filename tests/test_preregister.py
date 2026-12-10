@@ -168,6 +168,34 @@ def test_post_hoc_control_uses_equal_prefix_budget_and_verified_cohorts(tmp_path
     assert [p.read_bytes() for p in files] == originals
 
 
+def test_training_selection_uses_only_manifest_files_and_preserves_equal_budget(tmp_path):
+    train = tmp_path / "train"
+    pred = tmp_path / "pred"
+    day = "2026-11-10"
+    rows = [row(f"303111{k:04d}", day) for k in range(6)]
+    rows += [row(f"303222{k:04d}", day) for k in range(5)]
+    rows += [row(f"303333{k:04d}", day, "303") for k in range(7)]
+    rows += [row("3033330000", day), row("3033330000", day)]
+    rows += [row(f"800555{k:04d}", day) for k in range(8)]
+    write(train, "2026-11-11", rows)
+    pre.freeze([train], pred)
+    originals = {path.name: path.read_bytes() for path in pred.iterdir()}
+
+    later = "2026-11-12"
+    write(train, later, [row(f"404444{k:04d}", later) for k in range(20)])
+    result = pre.training_selection(pred, [train])
+    assert result["training_files"] == 1
+    assert result["range_budget_per_method"] == 2
+    assert result["selected_by_both"] == result["naive_only"] == result["dropnet_only"] == 1
+    assert result["naive_selected_lost_when_area_code_matches_excluded"] == 1
+    assert result["naive_selected_below_dropnet_minimum_without_matches"] == 1
+    assert {path.name: path.read_bytes() for path in pred.iterdir()} == originals
+
+    write(train, "2026-11-11", rows[:-1])
+    with pytest.raises(SystemExit, match="Frozen training archive changed"):
+        pre.training_selection(pred, [train])
+
+
 def test_frozen_problems_reports_changed_and_missing_files(tmp_path):
     pred, _ = frozen_example(tmp_path)
     assert pre.frozen_problems(pred) == []

@@ -280,11 +280,16 @@ async function renderPrereg() {
   const f = res?.filed_after_freeze, c = res?.called_after_freeze;
   const seen = f && f.never_seen_numbers.complaints ? f.never_seen_numbers.in_a_frozen_geographic_range / f.never_seen_numbers.complaints : null;
   const verdicts = new Map((res?.hypotheses || []).map((h) => [h.id, h]));
+  const matchRates = (cohort, id) => {
+    if (!cohort?.complaints) return null;
+    const { numbers_only, numbers_and_geographic_ranges } = cohort.hits;
+    return `${pct(numbers_only / cohort.complaints)} → ${pct(numbers_and_geographic_ranges / cohort.complaints)}, ${verdicts.get(id)?.value}×`;
+  };
   const tests = [
     ["H1", "Numbers + geographic ranges match at least 2× the complaints that numbers alone match", f,
-      f && `${pct(f.shares.numbers_only)} → ${pct(f.shares.numbers_and_geographic_ranges)}, ${verdicts.get("H1")?.value}×`],
-    ["H2", "The same holds for calls made after the training cutoff (Nov 18)", c,
-      c && `${pct(c.shares.numbers_only)} → ${pct(c.shares.numbers_and_geographic_ranges)}, ${verdicts.get("H2")?.value}×`],
+      matchRates(f, "H1")],
+    ["H2", "The same holds for complaints filed after the cutoff (Nov 18) with a valid call date after that cutoff", c,
+      matchRates(c, "H2")],
     ["H3", "At least 10% of complaints about never-seen numbers fall in a frozen geographic range", f,
       seen !== null && pct(seen)],
   ];

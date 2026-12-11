@@ -252,8 +252,9 @@ def report(result: dict) -> str:
     """A short Markdown report, written the same way whether the hypotheses pass or fail."""
     f, c = result["filed_after_freeze"], result["called_after_freeze"]
 
-    def pct(x):
-        return "n/a" if x is None else f"{x * 100:.1f}%"
+    def pct(score, key):
+        total = score["complaints"]
+        return f"{score['hits'][key] / total:.1%}" if total else "n/a"
 
     first, last = _file_day(Path(result["test_files"][0])), _file_day(Path(result["test_files"][-1]))
     lines = ["# Pre-registered forward test: result", ""]
@@ -264,14 +265,16 @@ def report(result: dict) -> str:
               f"daily files ({first} to {last}).", "",
               "| Complaints | Count | Numbers only | Numbers + geographic ranges | Lift |", "|---|---:|---:|---:|---:|"]
     cutoff, frozen = _short_day(result["training_cutoff"]), _short_day(result["prediction_frozen_on"])
-    rows = [(f"Filed after the training cutoff ({cutoff})", f), (f"Called after the training cutoff ({cutoff})", c),
+    rows = [(f"Filed after the training cutoff ({cutoff})", f),
+            (f"Called and filed after the training cutoff ({cutoff})", c),
             (f"Filed after the freeze ({frozen}), secondary", result["filed_after_freeze_date"])]
     for label, s in rows:
-        lines.append(f"| {label} | {s['complaints']:,} | {pct(s['shares']['numbers_only'])} | "
-                     f"{pct(s['shares']['numbers_and_geographic_ranges'])} | "
+        lines.append(f"| {label} | {s['complaints']:,} | {pct(s, 'numbers_only')} | "
+                     f"{pct(s, 'numbers_and_geographic_ranges')} | "
                      f"{'n/a' if s['lift_geographic'] is None else str(s['lift_geographic']) + '×'} |")
     lines += ["", f"The hypotheses are scored on the first two rows, the set fixed in advance: complaints filed after "
-              f"the last training day ({cutoff}), some of them before the lists were frozen on {frozen}. The third row "
+              f"the last training day ({cutoff}), some of them before the lists were frozen on {frozen}. The call-date "
+              f"subset requires a valid call date after {cutoff} and on or before its filing date. The third row "
               f"keeps only complaints filed after the freeze; it is reported for transparency and does not change "
               f"any verdict."]
     lines += ["", "| Hypothesis | Threshold | Value | Result |", "|---|---:|---:|---|"]

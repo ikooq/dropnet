@@ -38,6 +38,18 @@ def test_a_changed_number_in_the_text_is_reported(tmp_path):
     assert any("README.md" in p and "says 15.3, data says 14.3" in p for p in problems)
 
 
+def test_devpost_holdout_table_includes_the_cutoff_and_validates_coverage(tmp_path):
+    root = copy_project(tmp_path)
+    devpost = root / "docs/devpost.md"
+    text = devpost.read_text(encoding="utf-8")
+    devpost.write_text(text.replace("filed on or after Nov 2 |", "filed after Nov 2 |"), encoding="utf-8")
+    assert "docs/devpost.md: missing 'hold-out (devpost table)'" in claims.check(root)
+    devpost.write_text(text.replace("filed on or after Nov 2 | 4.3%", "filed on or after Nov 2 | 5.3%"),
+                       encoding="utf-8")
+    assert any(p.startswith("docs/devpost.md:") and "'hold-out (devpost table)' says 5.3, data says 4.3" in p
+               for p in claims.check(root))
+
+
 def test_a_new_result_flags_every_stale_text(tmp_path):
     root = copy_project(tmp_path)
     ev_path = root / "data" / "ftc" / "eval.json"
@@ -52,8 +64,8 @@ def test_a_missing_honest_comparison_is_reported(tmp_path):
     root = copy_project(tmp_path)
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8")
-    # drop the sentence that states the tie with the simple ranking
-    start = text.index("ranges picked simply by how many numbers")
+    # Remove the sentence comparing coverage with the simple ranking.
+    start = text.index("Ranges picked simply by how many numbers")
     end = text.index("**14.3%**.", start) + len("**14.3%**.")
     readme.write_text(text[:start] + text[end:], encoding="utf-8")
     assert "README.md: missing 'equal budget (README)'" in claims.check(root)
@@ -183,8 +195,8 @@ def test_headlines_are_checked(tmp_path):
     root = copy_project(tmp_path)
     readme, devpost = root / "README.md", root / "docs/devpost.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace("ranking:\n14.5%", "ranking:\n15.5%"), encoding="utf-8")
-    devpost.write_text(devpost.read_text(encoding="utf-8").replace("does as well (14.5%)", "does as well (16.5%)"),
-                       encoding="utf-8")
+    text = devpost.read_text(encoding="utf-8")
+    devpost.write_text(text.replace("matched slightly more (14.5%)", "matched slightly more (16.5%)"), encoding="utf-8")
     problems = claims.check(root)
     assert any(p.startswith("README.md:") and "'headline (README)' says 15.5, data says 14.5" in p for p in problems)
     assert any(p.startswith("docs/devpost.md:") and "says 16.5, data says 14.5" in p for p in problems)

@@ -23,7 +23,7 @@ repository root after `pip install -e .`.
 | FCC cross-check: 49 of 50 largest ranges vs 9% random. In the matched comparison, flagged ranges appear 1.54× as often (1.43–1.67). For 4,110 of 6,091 flagged ranges, controls match both the complaint-count and distinct-number-count bins, by area code or by state when no area-code match is available. | `data/ftc/eval.json` (`fcc_crosscheck`, `fcc_crosscheck_matched`), `data/fcc/` | `crosscheck.crosscheck(...)`; `python -m dropnet ftc-fcc-matched` |
 | Hybrid search: 0.78 vs 0.29 precision at 10 on 14 descriptions | `data/ftc/search_eval.json` | `dropnet/ftc/semantic.py` (`evaluate`), needs `pip install -e .[semantic]` |
 | Range holders: flagged ranges per 100 ranges held, e.g. 21.2 for one carrier vs 1.0 for Verizon Wireless | `data/ftc/eval.json` (`carriers`) | `python -m dropnet ftc-numbering --eval-only` |
-| Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaints and area code | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
+| Holder as an early signal: unflagged ranges of the 10 leading holders flagged later 7.5% vs 2.1% (3.7×; 3.2×–4.1× over 4 start days); 1.22× (1.14–1.31) after matching on earlier complaint and distinct-number counts, by area code or by state when needed | `data/ftc/eval.json` (`carrier_prior`, `carrier_prior_splits`, `carrier_prior_adjusted`) | `python -m dropnet ftc-numbering --eval-only` |
 | Real agent, 40 numbers, with and without the MCP tool | `data/ftc/live_agent_eval.json` | `python -m dropnet ftc-live-agent-eval` (calls the `claude` CLI) |
 | Blinded review of 30 ranges by one reviewer | [validation-study/EXPERT_REVIEW.md](validation-study/EXPERT_REVIEW.md) | protocol in [validation-study/PROTOCOL.md](validation-study/PROTOCOL.md) |
 | Seven-day review queues with equal budgets and exact complaint ties | [Recorded results](triage/results.json) and weekly queue exports | `python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage` |
@@ -32,8 +32,9 @@ repository root after `pip install -e .`.
 Not evidence, kept as a record: the two review rounds in [independent-review/](independent-review/README.md) (see the
 note at the top of each report).
 
-All results are matches against unverified FTC complaints. They are not calls blocked, fraud proven or a measure of
-harm to legitimate callers; the data contain no legitimate calls.
+The coverage results measure matches against unverified FTC complaints. The data lack independent labels for
+legitimate calls and a count of all calls, so the results cannot measure harm to legitimate callers. The project
+does not verify fraud or block calls.
 
 **False-positive cost is unknown.** A six-digit prefix contains up to 10,000 possible phone numbers, but this is
 an address-space size, not a count of active lines or legitimate calls. Estimating the false-positive rate of a

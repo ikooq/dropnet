@@ -27,12 +27,13 @@ async function run(browser, published, passes, edge = false) {
       json: {
         filed_after_freeze: {
           complaints: 100,
-          shares: { numbers_only: 0.05, numbers_and_geographic_ranges: passes ? 0.15 : 0.05 },
+          hits: { numbers_only: 5, numbers_and_geographic_ranges: passes ? 15 : 5 },
           lift_geographic: edge ? 2 : passes ? 3 : 1,
           never_seen_numbers: { complaints: 20, in_a_frozen_geographic_range: passes ? 4 : 1 },
         },
         called_after_freeze: {
-          shares: { numbers_only: 0.04, numbers_and_geographic_ranges: passes ? 0.12 : 0.04 },
+          complaints: 100,
+          hits: { numbers_only: 4, numbers_and_geographic_ranges: passes ? 12 : 4 },
           lift_geographic: passes ? 3 : 1,
         },
         hypotheses: ["H1", "H2", "H3"].map((id) => ({
@@ -92,6 +93,7 @@ async function runReal(browser) {
         assert.equal(typeof h.passed, "boolean");
         assert(statuses[i].startsWith(h.passed ? "Passed:" : "Failed:"), `${h.id} disagrees with published JSON`);
       });
+      assert.equal(statuses[1], "Passed: 3.2% → 16.3%, 5.1694×");
     }
   } finally {
     await context.close();

@@ -48,7 +48,7 @@
         <h2 id="replay-title" tabindex="-1">Verify a shared range lead</h2>
         <p id="replay-claim"></p>
         <p id="replay-status" role="status"></p>
-        <p class="caution">A holder issued numbers; it is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
+        <p class="caution">NANPA assignments are from November 27, 2026, later than some complaints; the holder on a complaint date is unverified. A holder or block assignee is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
         <div id="replay-actions" class="review-actions" hidden>
           <button type="button" id="replay-start"></button>
           <button type="button" id="replay-related"></button>
@@ -66,7 +66,7 @@
           <li><strong>FRACTEL, LLC · 965H</strong> <span>Shared NANPA prefix holder</span></li>
           <li><strong>689-999</strong> <span>Another range flagged for review</span></li>
         </ol>
-        <p class="quiet">The holder assignment in this snapshot does not identify the caller.</p>
+        <p class="quiet">NANPA assignment snapshot: November 27, 2026. It does not identify the caller or establish the holder on a complaint date.</p>
       </div>
       <figure id="range-grid" hidden>
         <canvas id="grid" width="500" height="500" role="img" aria-label="The 10,000 numbers of this range" aria-describedby="grid-cap"></canvas>
@@ -86,6 +86,7 @@
       <h2>Historical rule comparison</h2>
       <p class="quiet" id="eval-caption"></p>
       <div id="eval-bars"></div>
+      <p id="simple-ranking-download" hidden><a href="data/simple-geographic-ranking.csv?v=1" download>Download the simple geographic ranking (CSV)</a>. The file lists the ranked prefixes and distinct reported numbers before the split. It includes complaints with matching area codes. Ties are ordered by prefix. Use it to inspect historical complaint coverage.</p>
       <p class="quiet" id="eval-note"></p>
     </div>
     <div>
@@ -182,7 +183,7 @@
   <section class="numbering" aria-label="Numbering assignments">
     <p data-prefix-holder></p>
     <p data-block-assignee></p>
-    <p class="caution">A holder issued numbers; it is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
+    <p class="caution">NANPA assignments are from November 27, 2026, later than some complaints; the holder on a complaint date is unverified. A holder or block assignee is not the caller. Numbers can be ported and caller ID can be spoofed.</p>
     <p hidden><b data-ocn-coverage></b></p>
     <p data-holder-path hidden></p>
     <div data-related-ranges></div>
@@ -198,6 +199,6 @@
 <template id="lookup-caution">
   <div class="caution">FTC reports are unverified complaints. Caller ID can be spoofed; an area-code match is only a possible indicator, not proof of spoofing or of the owner's identity or conduct. A reported range does not establish a common operator. Do not blame a number's owner. FTC complaint data have no independent legitimate-call labels, so false-positive impact cannot be estimated.</div>
 </template>
-<script type="module" src="app.js?v=45"></script>
+<script type="module" src="app.js?v=46"></script>
 </body>
 </html>

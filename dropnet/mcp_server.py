@@ -23,8 +23,10 @@ INSTRUCTIONS = """Dropnet: real FTC Do Not Call complaints (US public data) in a
 (:FtcCampaign {kind: pool|repeat})-[:USES_BLOCK|USES_NUMBER]->(...)
 (:Block)-[:HELD_BY]->(:Carrier {ocn})-[:PART_OF]->(:CarrierGroup), (:Block)-[:IN_RATE_CENTER]->(:RateCenter)
 (:Number)-[:IN_SUBBLOCK]->(:SubBlock)-[:ASSIGNED_TO]->(:Carrier)
-Rules: complaints are unverified and caller ID can be faked. A numbering assignment does not establish who placed
-the call. Never call a number's owner or a carrier a scammer, and always relay the `caution` field."""
+Rules: complaints are unverified and caller ID can be faked. NANPA assignments come from the 2026-11-27
+snapshot, later than some complaint dates; the holder at call time is unverified. A numbering assignment does
+not establish who placed the call. Never call a number's owner or a carrier a scammer, and always relay the
+`caution` field."""
 
 
 class Backend:

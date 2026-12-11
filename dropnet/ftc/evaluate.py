@@ -6,6 +6,7 @@ Dropnet   = the same numbers + every pool block (>= `min_numbers` distinct numbe
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 
 import relate
 
@@ -40,17 +41,29 @@ def controls(conn: relate.Connection, split_day: str, min_numbers: int = 5, seed
             "dormant_share": round(sum(1 for b in pools if not later.get(b)) / len(pools), 4) if pools else 0.0}
 
 
-def holdout(conn: relate.Connection, split_day: str, min_numbers: int = 5, min_reports: int = 2) -> dict:
-    train_counts = {r["n"]: r["c"] for r in rows(conn, """
+def _training_counts(conn: relate.Connection, split_day: str) -> dict[str, int]:
+    return {r["n"]: r["c"] for r in rows(conn, """
         MATCH (r:Report)-[:FROM_NUMBER]->(n:Number) WHERE r.day < $s
         RETURN n.number AS n, count(r) AS c""", {"s": split_day})}
+
+
+def _rank_geographic(numbers: Iterable[str], budget: int) -> list[tuple[str, int]]:
+    # Each input is a distinct number. Include numbers with area-code matches.
+    counts = Counter(n[:6] for n in numbers if n[:3] not in TOLL_FREE)
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:budget]
+
+
+def simple_geographic_selection(conn: relate.Connection, split_day: str, budget: int) -> list[tuple[str, int]]:
+    """Return the prefixes and distinct training counts used by the simple comparison."""
+    return _rank_geographic(_training_counts(conn, split_day), budget)
+
+
+def holdout(conn: relate.Connection, split_day: str, min_numbers: int = 5, min_reports: int = 2) -> dict:
+    train_counts = _training_counts(conn, split_day)
     numbers = {n for n, c in train_counts.items() if c >= min_reports}
     blocks = {p["block"] for p in pool_campaigns(conn, min_numbers, exclude_neighbor=True, until_day=split_day)}
     geographic = {b for b in blocks if b[:3] not in TOLL_FREE}
-    # Each key in train_counts is a distinct number. Keep all reports when ranking the comparison prefixes.
-    counts = Counter(n[:6] for n in train_counts if n[:3] not in TOLL_FREE)
-    ranked = sorted(counts, key=lambda b: (-counts[b], b))
-    naive = set(ranked[:len(geographic)])
+    naive = {prefix for prefix, _ in _rank_geographic(train_counts, len(geographic))}
     test = rows(conn, """
         MATCH (r:Report)-[:FROM_NUMBER]->(n:Number)-[:IN_BLOCK]->(b:Block) WHERE r.day >= $s
         RETURN n.number AS n, b.npa_nxx AS b, r.neighbor AS nb""", {"s": split_day})

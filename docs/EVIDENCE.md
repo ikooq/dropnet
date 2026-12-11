@@ -35,6 +35,13 @@ note at the top of each report).
 All results are matches against unverified FTC complaints. They are not calls blocked, fraud proven or a measure of
 harm to legitimate callers; the data contain no legitimate calls.
 
+**False-positive cost is unknown.** A six-digit prefix contains up to 10,000 possible phone numbers, but this is
+an address-space size, not a count of active lines or legitimate calls. Estimating the false-positive rate of a
+range-wide action would require an independent sample of legitimate calls or numbers and a defined action, neither
+of which is in the FTC complaint files. Complaint matches alone cannot supply that denominator. Dropnet therefore
+offers manual-review leads and does not recommend automatically blocking a prefix. The published comparison
+measures complaint coverage, not harm avoided or collateral harm.
+
 For the forward result, the FTC index was archived on Dec 9 after the Dec 8 US Eastern cutoff. It listed all 13
 weekday files in the fixed window. Each archived CSV matched a fresh response from its FTC URL; all 13 server
 `Last-Modified` headers were before the cutoff. Those headers corroborate the snapshot but cannot prove when a file
@@ -51,7 +58,7 @@ Both range methods start with the same repeat-number rules and add exactly 2,872
 | Repeat numbers + Dropnet geographic prefixes | 14,825 | 14.31% | 28,730,391 | 516.0 |
 | Repeat numbers + naive geographic prefixes | 15,043 | 14.52% | 28,730,239 | 523.6 |
 
-The prefix budgets are equal. The exact address-space capacities differ by 152 numbers because a repeat number already inside a selected prefix is counted once. The denominator is possible numbers covered by rules. Multiple complaints about one number can each count as a match. These figures measure complaint coverage, with no estimate of legitimate-call traffic or of verified fraud. The naive rule matched slightly more complaints on this hold-out, so Dropnet's ranking is not better at finding complaints: the gain over repeat numbers comes from watching prefixes at all. The comparison supports investigating prefixes and leaves the value of the area-code filter for analyst triage open. What Dropnet adds beyond the ranking is the graph around each prefix: the complaints that flagged it, its NANPA holder and 1,000-block assignee, and the other flagged prefixes that share that holder.
+The prefix budgets are equal. The exact address-space capacities differ by 152 numbers because a repeat number already inside a selected prefix is counted once. The denominator is possible numbers covered by rules. Multiple complaints about one number can each count as a match. These figures measure complaint coverage, with no estimate of legitimate-call traffic or of verified fraud. The naive rule matched slightly more complaints on this hold-out, so Dropnet's ranking is not better at finding complaints: the gain over repeat numbers comes from watching prefixes at all. The comparison supports investigating prefixes and leaves the value of the area-code filter for analyst triage open. The public demo also offers the simple ranking as a coverage-oriented option; it is a post-hoc presentation of the historical control, not a change to frozen or pre-registered rules. What Dropnet adds beyond the ranking is the graph around each prefix: the complaints that flagged it, its NANPA holder and 1,000-block assignee, and the other flagged prefixes that share that holder.
 
 ### Post-hoc control on the published forward cohorts
 
@@ -169,8 +176,9 @@ reviews the first N, using the holder only to break ties changes how many of the
 | 500 | 270 | 302 |
 | 1,000 | 569 | 587 |
 
-Limits: the holders come from today's NANPA files, not from the complaint dates (assignments do not depend on
-complaints, but some can have changed). A holder issued a number; numbers can be ported, and caller ID can be faked, so
+Limits: the holders come from the November 27, 2026 NANPA snapshot, not from the complaint dates. The public
+monthly NANPA activity reports aggregate by area code and cannot verify the holder of a particular six-digit
+range on a past complaint date. An assignment could have changed. Numbers can be ported, and caller ID can be faked, so
 a holder is not the caller and this is no finding of wrongdoing. Some holders provide numbers to many unrelated
 customers. Toll-free and Canadian ranges have no holder in these files. NANPA lists one name with a typo variant
 (`ONVOY, LLCV`) that is counted as a separate holder.

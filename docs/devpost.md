@@ -6,9 +6,10 @@
 
 ## In short
 
-1. **[Verify a shared holder](https://ikooq.github.io/dropnet/#review=771999.689999.965H).** Relate checks whether
-   `771-999` and `689-999` share FRACTEL's OCN `965H`. Inspect the query in Cypher, or try
-   [the same ranges with a wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
+1. **[Investigate 771-999-0716](https://ikooq.github.io/dropnet/#n=7719990716).** Open its range, `771-999`, and
+   follow FRACTEL's OCN `965H` to `689-999`. Return to the number result, expand **The Cypher behind this** and choose
+   **Run this traversal in Cypher**. You can also [verify the shared holder directly](https://ikooq.github.io/dropnet/#review=771999.689999.965H)
+   or [try the same ranges with a wrong OCN](https://ikooq.github.io/dropnet/#review=771999.689999.839J).
 2. **[See a queue decision for 283-202](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=complaints&range=283202).**
    Change **Rank by** to **Complaints with holder tie-break**. `283-202` moves from 402nd to 501st, one place outside
    the 500-range budget. [`510-370`](https://ikooq.github.io/dropnet/triage/#week=2026-10-23&budget=500&view=queue&order=holder&range=510370)
@@ -21,7 +22,7 @@
 
 **The idea.** The six-digit number ranges behind those numbers keep coming back. Dropnet puts the FTC complaints, numbers, ranges and the carriers NANPA lists as their holders into one Relate graph, so an analyst can see a range build up and follow it to its holder and that holder's other flagged ranges.
 
-**The result.** On complaints filed after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking does as well (14.5%), so the gain is from watching ranges; Dropnet's value is the graph around each one. The forward test scored FTC files through Dec 8 with lists frozen on Nov 23. A post-hoc equal-budget control on that forward cohort also favored the simple ranking (18.54% vs. 17.93%); it did not change the registered verdicts.
+**The result.** On complaints filed on or after Nov 2, rules learned before then matched 4.3% with repeat numbers alone and 14.3% with flagged ranges added. A simple range ranking matched slightly more (14.5%). The graph gives analysts evidence to inspect around each range. The forward test scored FTC files through Dec 8 with lists frozen on Nov 23. A post-hoc equal-budget control on that forward cohort also favored the simple ranking (18.54% vs. 17.93%). The registered hypotheses used the repeat-number baseline.
 
 **The limits.** Complaints are unverified, caller ID can be faked, numbers can be ported, and the data contain no independent labels for legitimate calls. The false-positive cost of acting on a range is unknown. NANPA assignments use the November 27, 2026 snapshot, which is later than some complaints; the holder on a complaint date is unverified, and an assignment does not identify the caller. A range or holder is a lead for a person to check; Dropnet never blocks anything.
 
@@ -33,7 +34,7 @@ Thousands of Americans report unwanted calls to the FTC every day, and each repo
 
 ## What it does
 
-Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Report → Number → Block (six-digit range) → Area code`, plus complaint category and consumer state, and joins every US range to NANPA's numbering records: `Block → HELD_BY → Carrier`, `Block → IN_RATE_CENTER → RateCenter`, `Number → IN_SUBBLOCK → SubBlock → ASSIGNED_TO → Carrier`.
+Dropnet loads 296,273 FTC Do Not Call complaints into one Relate graph with relationships between reports, numbers, six-digit ranges, area codes, complaint categories and consumer states. Where a numbering record matches the complaint data, Dropnet adds links such as `Block → HELD_BY → Carrier`, `Block → IN_RATE_CENTER → RateCenter` and `Number → IN_SUBBLOCK → SubBlock → ASSIGNED_TO → Carrier`.
 
 - **Check a number.** The page looks up any reported number in the browser and shows its range as a grid of 10,000 numbers, with the reported ones lit, and for a flagged range the day it was flagged: for 771-999, "Flagged on Oct 16; 47 of 53 numbers were first reported after that day" ([try it](https://ikooq.github.io/dropnet/#n=7719990716)).
 - **Watch a range get flagged.** A timeline shows one range flagged on Oct 19, then 323 numbers nobody had reported yet appearing in it.
@@ -45,8 +46,8 @@ Dropnet loads 296,273 real FTC Do Not Call complaints into one Relate graph: `Re
 
 | Test | Numbers only | Numbers + ranges |
 |---|---:|---:|
-| **Hold-out:** rules learned before Nov 2, matched against the 103,620 complaints filed after | 4.3% | **14.3%** |
-| **Same, calls made after Nov 2** (92,712; filing date ≠ call date) | 3.5% | **12.7%** |
+| **Hold-out:** rules learned before Nov 2, matched against the 103,620 complaints filed on or after Nov 2 | 4.3% | **14.3%** |
+| **Hold-out subset with valid call dates on or after Nov 2** (92,712) | 3.5% | **12.7%** |
 | **Fresh data:** 29,549 complaints filed Nov 13–16, after our snapshot ended | 3.6% | **13.2%** |
 | **Fresh data, calls in the new period** (21,834) | 3.3% | **11.8%** |
 
@@ -69,7 +70,7 @@ pre-registered hypothesis and does not change their outcomes. [Method and all th
 
 **Control for the tie-break itself.** If ranges tied on both earlier complaint counts were ordered randomly, the exact expected yield at 500 places would be **1,010.76** across the four weeks. The holder order exceeds that by 8.24 later flags; one week is worse. A range may occupy a place in several weeks, and the NANPA holder snapshot is later than the replay dates. [All 12 week-by-budget results](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#review-budget-replay)
 
-**Holder context in the full graph.** Four of the 15 holders with the most flagged ranges hold at least 20 flagged ranges per 100 they hold. In the earlier November 2 comparison, unflagged ranges held by the ten leading holders became flagged later 7.5% of the time, against 2.1% for others (3.7×). The association was 1.22× (1.14–1.31) after matching on earlier complaints and area code. [Method and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#who-holds-flagged-ranges)
+**Holder context in the full graph.** Four of the 15 holders with the most flagged ranges hold at least 20 flagged ranges per 100 they hold. In the earlier November 2 comparison, unflagged ranges held by the ten leading holders became flagged later 7.5% of the time, against 2.1% for others (3.7×). The association was 1.22× (1.14–1.31) after matching on earlier complaint and distinct-number counts, using the same area code or falling back to the same state. [Method and limits](https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#who-holds-flagged-ranges)
 
 - **Early warning:** replaying 239,932 complaints day by day with only the previous days' knowledge, a number blocklist knew 2.6% of them, the range rule 11.9%. 23,726 numbers first appeared in a range Dropnet had already flagged.
 - **Frozen-list evaluation:** on Nov 23 we froze the rule's output (5,765 geographic ranges, 23,740 repeat numbers) with SHA-256 hashes, the test set and the pass marks. The unchanged lists are scored on FTC files available through Dec 8 using complaints filed after Nov 18, a window that begins before the public commit. [Protocol](https://github.com/ikooq/dropnet/blob/main/docs/prediction/README.md)
@@ -94,13 +95,13 @@ The price: the geographic rules cover about 28.7 million possible numbers. Dropn
 
 ## Challenges
 
-- Fairness to people whose numbers are faked shaped the method: ranges use only reports whose caller area code differs from the consumer's.
-- Filing date is not call date: 10,766 later-filed complaints described earlier calls, so every test was re-run on call dates.
+- To account for possible local-number spoofing, flagging excludes complaints whose caller and consumer area codes explicitly match. Complaints with missing consumer area codes remain eligible.
+- In the historical hold-out, 10,766 later-filed complaints described calls made before Nov 2. The coverage table includes separate rows restricted to valid call dates. The queue replay uses filing dates.
 - An extension writing 5,000 rows per statement exited silently with code 0; the handshake's `maxRowsPerStatement` (1,000) was the limit. We documented it for the Relate team.
 
 ## Limitations
 
-Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a screening signal, not proof of fraud or of a common operator. Range holders come from NANPA's current files, numbers can be ported, and toll-free and Canadian ranges have no holder in them. The data hold no legitimate calls, so a range rule's cost to legitimate callers can't be measured. The windows are short, and the human review is one person on 30 cases. The timed pilot was small and its results were inconclusive. The matched holder signal (1.22×) rests on one month of data. Effects on legitimate callers remain unknown.
+Complaints and caller IDs are unverified, and an area-code match only suggests spoofing. A range is a lead for manual review. Numbers can be ported, and the NANPA extract used here does not cover toll-free or Canadian range holders. FTC complaint data lack independent labels for legitimate calls and a count of all calls, so the false-positive cost of a range rule is unknown. The observation windows are short, and one reviewer assessed 30 cases in the blinded review. The four-participant timed pilot did not establish a speed or accuracy advantage. The matched holder signal (1.22×) rests on one month of data.
 
 ## Built with
 

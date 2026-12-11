@@ -70,9 +70,9 @@ The public demo runs in the browser, with no account or API key. For the full gr
 ## What it found
 
 **One number.** 92% of the 248,930 phone numbers in 296,273 FTC complaints were reported exactly once. Rules learned
-from complaints before Nov 2 matched **4.3%** of the 103,620 later complaints with repeat numbers alone and **14.3%**
-with 2,872 flagged ranges added; ranges picked simply by how many numbers were reported from them matched **14.5%** and
-ours **14.3%**.
+from complaints before Nov 2 matched **4.3%** of the 103,620 later complaints filed on or after Nov 2 with repeat
+numbers alone and **14.3%** with 2,872 flagged ranges added. Ranges picked simply by how many numbers were reported
+from them matched **14.5%** and ours **14.3%**.
 
 **One case.** Dropnet flagged range `365-826` on Oct 19. Over the next 24 days, **323 numbers** from it appeared in
 complaints for the first time. No list of numbers could have held them; the range was already flagged.
@@ -84,12 +84,13 @@ Nov 18 training cutoff and includes complaints from before the Nov 23 public fre
 cohort reached 3.4% → 16.5% (4.9189×). These are matches to unverified complaints, not prevented calls or proof
 about a caller. [Result, source hashes and limitations](docs/prediction/REPORT-2026-12-08.md)
 
-**Why a graph.** Each US range links to the carrier NANPA lists as its holder. One traversal shows that four of the 15
-holders with the most flagged ranges hold 20 or more flagged ranges per 100 they hold, against about 1 for the three
+**Why a graph.** Dropnet links ranges to their NANPA-listed holders where a matching assignment is available. One
+traversal shows that four of the 15 holders with the most flagged ranges hold 20 or more flagged ranges per 100 they
+hold, against about 1 for the three
 largest wireless carriers, and that unflagged ranges of the leading holders became flagged later 3.7 times as often as
-others. Matched on earlier complaints and area code, that falls to 1.22× (1.14–1.31) after matching: most of the gap was the
-complaints already there. In a fixed seven-day replay across four weeks, adding a holder tie-break at **500 review
-places per week** yielded **1,019 later flags vs. 1,004** with complaints alone. The weekly changes were 0, +14, +2
+others. The ratio falls to 1.22× (1.14–1.31) after matching on earlier complaint and distinct-number counts, using the
+same area code or falling back to the same state. In a fixed seven-day replay across four weeks, adding a holder
+tie-break at **500 review places per week** yielded **1,019 later flags vs. 1,004** with complaints alone. The weekly changes were 0, +14, +2
 and −1. At 1,000 places per week, both queues yielded 1,866. [Try the replay](https://ikooq.github.io/dropnet/triage/)
 
 As a control for the holder tie-break itself, random ordering within exact ties would yield **1,010.76** later flags
@@ -103,14 +104,16 @@ unknown. Dropnet never blocks anything.
 
 ## Judge FAQ
 
-**Caller ID can be faked. Doesn't that break this?** It limits it, and Dropnet says so. Ranges are built only from
-reports whose caller area code differs from the consumer's, since faked local numbers usually copy the consumer's own
-area code; every answer carries a spoofing caution, and a holder is never called the caller.
+**Caller ID can be faked. Doesn't that break this?** Dropnet excludes complaints with an explicit match between the
+caller and consumer area codes when flagging a range. Complaints with missing consumer area codes remain eligible.
+An area-code match can be a signal of spoofing. Caller identity remains unverified, including when a range has a
+listed holder.
 [Who holds flagged ranges](docs/EVIDENCE.md#who-holds-flagged-ranges)
 
-**What about legitimate callers in a flagged range?** A range covers up to 10,000 numbers, and the FTC data contain no
-legitimate calls, so their share is unknown. That is why Dropnet ranks leads for a person and never blocks; a what-if
-counts matching complaints, not harm avoided. [Limits](docs/EVIDENCE.md#equal-budget-comparison)
+**What about legitimate callers in a flagged range?** A range covers up to 10,000 possible numbers. The FTC complaint
+data lack independent labels for legitimate calls and a count of all calls, so the false-positive cost of acting on
+a range is unknown. Dropnet ranks leads for manual review, and a what-if counts matching complaints.
+[Limits](docs/EVIDENCE.md#equal-budget-comparison)
 
 **Your ranking doesn't beat a simple one. Why use it?** Right: at the same budget, ranking ranges by how many numbers
 were reported from them matched slightly more. The gain is from watching ranges at all. Our filter leaves out reports
@@ -132,14 +135,16 @@ secondary comparison using the three participants with complete timing, the medi
 and **85 s with Dropnet**. One task end time was missing, and some aspects of session conduct could not be verified.
 The pilot did not establish a speed or accuracy advantage. [Pilot methods and limits](docs/EVIDENCE.md#analyst-pilot)
 
-**What is still open?** The holder signal is 1.22× (1.14–1.31) after matching on earlier complaints and area code, and
-rests on one month of data. The effect on legitimate callers is unknown because the FTC data hold none. The
-[shared-holder handoff study](docs/study/replay/PROTOCOL.md) is prepared but has no participant results yet; the pilot
+**What is still open?** The holder signal is 1.22× (1.14–1.31) after matching on earlier complaint and distinct-number
+counts, by area code or by state when needed. It rests on one month of data. The study could not measure effects on
+legitimate callers. The [shared-holder handoff study](docs/study/replay/PROTOCOL.md) is prepared but has no participant
+results yet; the pilot
 above is the only timed comparison with spreadsheets and does not show a human speed or accuracy benefit.
 [Evidence index](docs/EVIDENCE.md)
 
-**How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table, `python -m dropnet
-check-claims` checks every number in these docs against it, and EVIDENCE gives the file and command behind each claim.
+**How can I check the results myself?** `python -m dropnet ftc-eval` reprints the hold-out table. `python -m dropnet
+check-claims` verifies selected headline claims against stored results. EVIDENCE lists the source files and
+reproduction commands.
 The test uses lists frozen on Nov 23 and scores FTC files through Dec 8. It reports the post-freeze filing subset separately.
 [Evidence index](docs/EVIDENCE.md) · [Pre-registration](docs/prediction/README.md) ·
 [Post-hoc simple-ranking control](docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts)
@@ -184,7 +189,7 @@ first):
 
 ```bash
 python -m dropnet ftc-eval          # the hold-out table
-python -m dropnet check-claims      # the numbers in README, EVIDENCE, the submission and the diagram match it
+python -m dropnet check-claims      # verifies selected headline claims against stored results
 python -m scripts.review_queue --check docs/triage/results.json --queues docs/triage
 python -m pip install -e ".[dev]"   # required once before the tests: installs pytest
 python -m pytest

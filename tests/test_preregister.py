@@ -208,6 +208,14 @@ def test_the_published_prediction_folder_is_unchanged():
     assert pre.frozen_problems(Path(__file__).parents[1] / "docs" / "prediction") == []
 
 
+def test_report_rounds_the_published_call_date_percentage_from_exact_counts():
+    pred = Path(__file__).parents[1] / "docs" / "prediction"
+    result = json.loads((pred / "result-2026-12-08.json").read_text(encoding="utf-8"))
+    text = pre.report(result)
+    assert "| 145,031 | 3.2% | 16.3% | 5.1694× |" in text
+    assert text == (pred / "REPORT-2026-12-08.md").read_text(encoding="utf-8")
+
+
 def test_strict_post_freeze_cohort_is_separate_and_does_not_change_the_verdicts(tmp_path):
     pred, test = frozen_example(tmp_path)
     write(test, "2026-11-14", [row("3035559996", "2026-11-13"), row("4155550001", "2026-11-13")])
@@ -220,7 +228,9 @@ def test_strict_post_freeze_cohort_is_separate_and_does_not_change_the_verdicts(
     assert r["filed_after_freeze_date"]["complaints"] == 2   # secondary: filed after the freeze (11-13)
     assert r["hypotheses"] == pre.hypotheses(r["filed_after_freeze"], r["called_after_freeze"])
     text = pre.report(r)
-    assert "Filed after the training cutoff (Nov 10)" in text and "Called after the training cutoff (Nov 10)" in text
+    assert "Filed after the training cutoff (Nov 10)" in text
+    assert "Called and filed after the training cutoff (Nov 10)" in text
+    assert "a valid call date after Nov 10 and on or before its filing date" in text
     assert "Filed after the freeze (Nov 12), secondary" in text
     assert "Filed after the freeze |" not in text
 

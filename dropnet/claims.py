@@ -30,8 +30,8 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
      ("base", "geo"), ("README",)),
     ("hold-out (EVIDENCE)", r"Hold-out: (\d+\.\d)% → (\d+\.\d)% \((\d+\.\d)% with toll-free\)",
      ("base", "geo", "all"), ("EVIDENCE",)),
-    ("hold-out (devpost table)", r"complaints filed after \| (\d+\.\d)% \| \*\*(\d+\.\d)%\*\*", ("base", "geo"),
-     ("devpost",)),
+    ("hold-out (devpost table)", r"complaints filed on or after Nov 2 \| (\d+\.\d)% \| \*\*(\d+\.\d)%\*\*",
+     ("base", "geo"), ("devpost",)),
     ("hold-out (diagram)", r"hold-out: (\d+\.\d) % numbers → (\d+\.\d) % with ranges", ("base", "geo"), ("diagram",)),
     # equal budget: Dropnet's ranking vs ranking by distinct numbers
     ("equal budget (EVIDENCE)", r"Dropnet (\d+\.\d\d)%, naive (\d+\.\d\d)%", ("geo2", "naive2"), ("EVIDENCE",)),
@@ -52,7 +52,7 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
      ("prior_leader", "prior_other"), ()),
     ("holder prior (README)", r"flagged later (\d+\.\d) times as often", ("prior_lift",), ("README",)),
     ("holder prior (diagram)", r"holder signal: (\d+\.\d)× crude", ("prior_lift",), ("diagram",)),
-    # the same holder signal matched on earlier complaints and area code (carrier_prior_adjusted)
+    # the same holder signal after matching on earlier complaint counts, number counts and geography
     ("holder matched", r"(\d+\.\d\d)× \((\d+\.\d\d)–(\d+\.\d\d)\) after matching", ("adj", "adj_lo", "adj_hi"),
      ("README", "EVIDENCE", "devpost")),
     ("holder matched (diagram)", r"→ (\d+\.\d\d)× matched", ("adj",), ("diagram",)),
@@ -67,7 +67,7 @@ CLAIMS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     ("headline (README)", r"\*\*Result:\*\* (\d+\.\d)% → (\d+\.\d)% of later complaints.{0,80}?a simple range ranking: "
      r"\s*(\d+\.\d)%", ("base", "geo", "naive"), ("README",)),
     ("headline (devpost)", r"matched (\d+\.\d)% with repeat numbers alone and (\d+\.\d)% with flagged ranges added\. "
-     r"A simple range ranking does as well \((\d+\.\d)%\)", ("base", "geo", "naive"), ("devpost",)),
+     r"A simple range ranking matched slightly more \((\d+\.\d)%\)", ("base", "geo", "naive"), ("devpost",)),
     # FCC
     ("FCC", r"\b(\d+) of (?:the )?(\d+) (?:largest|top) ranges", ("fcc_confirmed", "fcc_checked"),
      ("EVIDENCE", "diagram")),

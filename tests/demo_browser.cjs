@@ -57,7 +57,7 @@ async function checkAssignments(page) {
   const lookup = page.locator("#lookup-numbering");
   await lookup.locator("[data-prefix-holder]").getByText(/FRACTEL, LLC.*965H/).waitFor();
   await lookup.locator("[data-block-assignee]").getByText(/ONVOY, LLC.*850D/).waitFor();
-  await lookup.getByText(/A holder issued numbers; it is not the caller/).waitFor();
+  await lookup.getByText(/NANPA assignments are from November 27, 2026.*A holder or block assignee is not the caller/).waitFor();
   await page.locator("#review-decision [data-review-context]").getByText(/606 flagged ranges.*965H/).waitFor();
 }
 
@@ -172,6 +172,18 @@ async function checkReview(page, context, steps) {
   const graph = await response.json();
   await page.waitForFunction(() => document.querySelector("#eval-note")?.textContent.includes("simple ranking covered more complaints"));
   const comparison = await page.locator("#eval-note").innerText();
+  const ranking = page.getByRole("link", { name: "Download the simple geographic ranking (CSV)" });
+  await ranking.waitFor();
+  const rankingURL = new URL(await ranking.getAttribute("href"), url);
+  const rankingResponse = await context.request.get(rankingURL.href);
+  assert(rankingResponse.ok());
+  const [header, ...prefixes] = (await rankingResponse.text()).trim().split(/\r?\n/);
+  assert.equal(header, "rank,prefix,distinct_training_numbers,training_filed_before");
+  assert.equal(prefixes.length, graph.eval.naive_geographic.block_rules);
+  assert(prefixes.every((row, index) => {
+    const [rank, prefix, count, cutoff] = row.split(",");
+    return Number(rank) === index + 1 && /^\d{6}$/.test(prefix) && Number(count) > 0 && cutoff === graph.eval.split_day;
+  }));
   assert.match(comparison, /false-positive impact is unknown/);
   assert.match(comparison, /post-hoc forward control also favored the simple ranking/);
   const panel = page.locator("#review-decision");

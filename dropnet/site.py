@@ -7,13 +7,27 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import config, store
-from .ftc import api, campaigns, early_warning, numbering
+from .ftc import api, campaigns, early_warning, evaluate, numbering
 from .ftc.date_quality import chronology
 from .store import rows
 from .tools import jsonable
 
 SITE_DATA = config.ROOT / "docs" / "data" / "graph.json"
 QUEUE_REPLAY = config.ROOT / "docs" / "triage" / "results.json"
+SIMPLE_RANKING = "simple-geographic-ranking.csv"
+
+
+def write_simple_ranking(conn: relate.Connection, out: Path, evaluation: dict) -> None:
+    """Export the historical comparator's aggregate selection at the published budget."""
+    cutoff = evaluation["split_day"]
+    budget = evaluation["naive_geographic"]["block_rules"]
+    selected = evaluate.simple_geographic_selection(conn, cutoff, budget)
+    if len(selected) != budget:
+        raise ValueError("The FTC snapshot has fewer geographic prefixes than the published ranking budget")
+    with out.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.writer(csv_file, lineterminator="\n")
+        writer.writerow(["rank", "prefix", "distinct_training_numbers", "training_filed_before"])
+        writer.writerows((rank, prefix, count, cutoff) for rank, (prefix, count) in enumerate(selected, 1))
 
 
 LOOKUP = config.ROOT / "docs" / "data" / "lookup.txt"
@@ -214,6 +228,10 @@ def export(ftc_store: Path | str = config.DATA_DIR / "ftc.rl", out: Path | str =
                 "eval": json.loads(Path(eval_path).read_text(encoding="utf-8")) if Path(eval_path).exists() else None,
                 "source": "FTC Do Not Call complaint data (US public data)", "caution": campaigns.CAUTION}
         carriers = {"carriers": numbering.carrier_ranking(conn, 15), "caution": numbering.CAUTION}
+        if data["eval"] and data["eval"].get("naive_geographic"):
+            ranking_path = Path(out).with_name(SIMPLE_RANKING)
+            ranking_path.parent.mkdir(parents=True, exist_ok=True)
+            write_simple_ranking(conn, ranking_path, data["eval"])
     finally:
         conn.close()
     out = Path(out)

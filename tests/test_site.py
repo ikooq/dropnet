@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from dropnet import config, site, store
-from dropnet.ftc import campaigns, early_warning, load, numbering
+from dropnet.ftc import campaigns, early_warning, evaluate, load, numbering
 from tests.test_ftc_load import R
 from tests.test_hook import make
 
@@ -27,6 +27,29 @@ def test_export_site_data(tmp_path):
     assert set(n) >= {"number", "reports", "states", "subjects", "verdict"}
     spoofed = [x for x in data["pools"][0]["nums"] if x["number"] == "3035550001"]
     assert not spoofed or spoofed[0]["verdict"] == "likely_spoofed"
+
+
+def test_site_exports_the_historical_comparator_selection(tmp_path):
+    snapshot = tmp_path / "ftc.rl"
+    split = "2026-11-02"
+    with store.open_store(snapshot) as conn:
+        reports = [R(i, f"303555{i:04d}", victim_npa="303") for i in range(5)]
+        reports += [R(10 + i, f"414555{i:04d}") for i in range(5)]
+        reports += [R(20 + i, f"800555{i:04d}") for i in range(6)]
+        reports += [R(30, "4145550004"), R(31, "4145550005", day=split),
+                    R(32, "3035550005", day=split), R(33, "3035550006", day=split)]
+        load.load_reports(conn, reports)
+        evaluation = evaluate.holdout(conn, split)
+    assert evaluation["naive_geographic"]["covered"] == 2
+    assert evaluation["naive_geographic"]["block_rules"] == 1
+    ev_path = tmp_path / "eval.json"
+    ev_path.write_text(json.dumps(evaluation), encoding="utf-8")
+    out = tmp_path / "site" / "graph.json"
+    site.export(snapshot, out, eval_path=ev_path)
+    with out.with_name(site.SIMPLE_RANKING).open(encoding="utf-8", newline="") as csv_file:
+        assert list(csv.DictReader(csv_file)) == [
+            {"rank": "1", "prefix": "303555", "distinct_training_numbers": "5", "training_filed_before": split}
+        ]
 
 
 def test_export_marks_spoofed_numbers(tmp_path):
@@ -204,11 +227,15 @@ def test_public_holder_template_keeps_assignments_and_caution_together():
     html = (docs / "index.html").read_text(encoding="utf-8")
     panel = html.split('<template id="numbering-template">', 1)[1].split("</template>", 1)[0]
     assert "data-prefix-holder" in panel and "data-block-assignee" in panel
-    assert 'class="caution">A holder issued numbers; it is not the caller.' in panel
+    assert 'class="caution">NANPA assignments are from November 27, 2026' in panel
+    assert "the holder on a complaint date is unverified" in panel
     assert "The Cypher behind this" in panel
     assert "data-ocn-coverage" in panel and "data-full-ocn-list" in panel
     app = (docs / "app.js").read_text(encoding="utf-8")
     assert "${fmt(shown)} of ${fmt(data.flaggedTotalsByOcn[row.ocn])} shown" in app
+    assert "Assignments on complaint dates are unverified" in app
+    carriers = json.loads((docs / "data" / "carriers.json").read_text(encoding="utf-8"))
+    assert carriers["caution"] == numbering.CAUTION
 
 
 def test_public_demo_keeps_lookup_accessible_and_loads_font_locally():

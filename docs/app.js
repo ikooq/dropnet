@@ -198,6 +198,7 @@ function renderStatic() {
       first appeared in a range that was already flagged, a median of ${ev.early_warning.days_first_complaint_to_flag.median} days after its first complaint.` : ""} The price: a range rule can affect up to
       10,000 numbers. FTC complaints lack independent labels for legitimate calls, so false-positive impact is unknown.`;
     if (ev.naive_geographic) {
+      $("#simple-ranking-download").hidden = false;
       $("#eval-note").innerHTML += ` At the same geographic prefix budget, the simple count ranking matched ${pct(ev.naive_geographic.coverage)} of later complaints versus ${pct(ev.dropnet_geographic.coverage)} for Dropnet. The simple ranking covered more complaints in this hold-out; the graph adds context for manual review, not a measured coverage advantage. Neither method measures fraud or prevented calls. <a href="https://github.com/ikooq/dropnet/blob/main/docs/EVIDENCE.md#post-hoc-control-on-the-published-forward-cohorts">The separate post-hoc forward control also favored the simple ranking.</a>`;
     }
   }
@@ -872,8 +873,11 @@ function reviewSummary(range, lookup, hit, context) {
   ];
   if (blockInfo) lines.push(`${fmt(blockInfo.numbers)} distinct numbers and ${fmt(blockInfo.reports)} complaints counted toward flagging.`);
   if (dates) lines.push(flagDateText(dates));
-  if (assignment?.holder) lines.push(`Prefix holder: ${assignment.holder} (OCN ${assignment.ocn}).`);
-  if (assignment?.assignee) lines.push(`1,000-number block assignee: ${assignment.assignee} (OCN ${assignment.assignee_ocn}).`);
+  if (assignment?.holder) lines.push(`Prefix holder: ${assignment.holder} (OCN ${assignment.ocn}), in the November 27, 2026 NANPA snapshot.`);
+  if (assignment?.assignee) lines.push(`1,000-number block assignee: ${assignment.assignee} (OCN ${assignment.assignee_ocn}), in the November 27, 2026 NANPA snapshot.`);
+  if (assignment?.holder || assignment?.assignee) lines.push(
+    "Assignments on complaint dates are unverified. Porting and caller-ID spoofing mean neither company is necessarily the caller.",
+  );
   if (peer) lines.push(
     `Follow-up lead: review ${prefixOf(peer.related_block)}. The live Cypher traversal found a flagged range sharing prefix-holder OCN ${assignment.ocn}.`,
     `Replay this shared-holder connection in Relate: ${replayUrl(range, peer.related_block, assignment.ocn)}`,

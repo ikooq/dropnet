@@ -12,9 +12,10 @@ Added to the graph:
 (:Number)-[:IN_SUBBLOCK]->(:SubBlock {id: npa_nxx_x})-[:PART_OF]->(:Block)
 (:SubBlock)-[:ASSIGNED_TO]->(:Carrier)          # only for thousands-blocks assigned to a carrier
 
-Limits, said with every answer: this is the carrier a range or block was assigned to, from NANPA's current files.
-A number can be ported to another carrier, and caller ID can be faked, so a holder is where a number was issued,
-not who made a call. Toll-free numbers are not assigned in ranges and have no holder here.
+Limits, said with every answer: this is the carrier listed in the 2026-11-27 NANPA assignment snapshot.
+That snapshot is later than some complaints and does not establish the assignment on a complaint date.
+A number can be ported to another carrier, and caller ID can be faked, so an assignment does not identify
+who made a call. Toll-free numbers are not assigned in ranges and have no holder here.
 """
 from __future__ import annotations
 
@@ -39,9 +40,11 @@ CODES_CSV = "codes.csv.gz"
 SUBBLOCKS_CSV = "subblocks.csv.gz"
 HOLDINGS_CSV = "holdings.csv.gz"
 
-CAUTION = ("Holder = the carrier NANPA lists for the range or 1,000-number block today. Numbers can be ported and "
-           "caller ID can be faked: a holder is where a number was issued, not who placed a call or proof of "
-           "wrongdoing. Carriers that resell numbers serve many unrelated customers.")
+NANPA_SNAPSHOT_DAY = "2026-11-27"
+CAUTION = (f"Holder and 1,000-number block assignee are from the NANPA assignment snapshot dated "
+           f"{NANPA_SNAPSHOT_DAY}, which is later than some complaints; the assignment on the complaint date "
+           "is not verified. Numbers can be ported and caller ID can be spoofed. Neither company is necessarily "
+           "the caller, and the assignment is not proof of wrongdoing. Carriers may serve unrelated customers.")
 
 _SUFFIX = re.compile(r"\s*-\s*[A-Z]{2}$")
 

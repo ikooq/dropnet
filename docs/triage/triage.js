@@ -64,7 +64,7 @@ function renderCase(row, week, budget, order, rank, url) {
     `Before ${week}: ${fmt.format(row.eligible_numbers)} distinct numbers after excluding area-code matches, ` +
     `${fmt.format(row.reports)} complaints in total. This range had not yet reached the flagging threshold.`;
   byId("as-of-holder").textContent =
-    `${row.holder}: ${fmt.format(row.holder_flagged)} previously flagged ranges out of ${fmt.format(row.holder_ranges)} held. ` +
+    `${row.holder}: ${fmt.format(row.holder_flagged)} previously flagged ranges out of ${fmt.format(row.holder_ranges)} held in the November 27, 2026 NANPA snapshot (assignment at this earlier week is unverified). ` +
     (row.holder_is_leading ? "This holder qualified for tie-break priority." : "This holder did not qualify for tie-break priority.");
   const criteria = order === "complaints"
     ? "This order ranks by eligible numbers, then complaint count, then six-digit range code."

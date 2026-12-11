@@ -39,7 +39,7 @@ Most reported caller IDs appear only once. Looking at the first six digits can r
 | Later complaints matched with flagged geographic ranges added | **14.3%** |
 | Equal-budget simple range ranking | **14.5%** |
 
-The improvement over number-only rules comes from **including ranges**, not from Dropnet's ranking outperforming a simple one. These are complaint matches—not verified scams or prevention rates. [Methods, equal-budget comparison and caveats](docs/EVIDENCE.md#equal-budget-comparison).
+The improvement over number-only rules comes from **including ranges**, not from Dropnet's ranking outperforming a simple one. The public demo now offers the [simple count ranking as a CSV](docs/data/simple-geographic-ranking.csv) for coverage-oriented review at the same historical budget. These are complaint matches—not verified scams or prevention rates. [Methods, equal-budget comparison and caveats](docs/EVIDENCE.md#equal-budget-comparison).
 
 ## Try the demo in 60 seconds
 
@@ -97,7 +97,9 @@ in expectation at 500 places per week, compared with 1,019 for the holder order.
 of overlapping review places, not a measured gain in analyst speed or accuracy. [All 12 comparisons](docs/EVIDENCE.md#review-budget-replay)
 
 A range or a holder is a lead for a person to check, not proof: complaints are unverified, caller ID can be faked, and
-numbers can be ported. Dropnet never blocks anything.
+numbers can be ported. Assignments use the November 27, 2026 NANPA snapshot; the assignment on a complaint date is
+unverified. FTC data contain no independent legitimate-call labels, so the false-positive cost of a range action is
+unknown. Dropnet never blocks anything.
 
 ## Judge FAQ
 

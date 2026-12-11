@@ -111,6 +111,8 @@ def test_ftc_number_and_mcp_report_the_same_assignments(client):
     assert assessment["holder"]["prefix_holder"] == prefix
     assert assessment["holder"]["thousands_block_assignee"] == assignee
     assert tool["holder"] == {"prefix_holder": prefix, "thousands_block_assignee": assignee, "caution": numbering.CAUTION}
+    assert numbering.NANPA_SNAPSHOT_DAY in tool["holder"]["caution"]
+    assert "assignment on the complaint date is not verified" in tool["holder"]["caution"]
     assert tool["caution"] == assessment["caution"] and "Caller ID can be spoofed" in tool["caution"]
     assert "false-positive impact cannot be estimated" in tool["caution"]
 
